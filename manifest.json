@@ -1,0 +1,20 @@
+{
+  "name": "Strawberry Glow-Up",
+  "short_name": "Glow-Up",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FFF5F7",
+  "theme_color": "#E85D75",
+  "icons": [
+    {
+      "src": "https://em-content.zobj.net/source/apple/391/strawberry_1f353.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://em-content.zobj.net/source/apple/391/strawberry_1f353.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
