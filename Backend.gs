@@ -6,6 +6,7 @@ function doGet(e) {
     let data;
     switch (action) {
       case 'getBootstrap': data = getBootstrap_(identity); break;
+      case 'getCheckinHistory': data = getCheckinHistory_(params); break;
       case 'getMedia': data = getMedia_(params.fileId, identity); break;
       case 'getFeed': data = getFeed_(params); break;
       case 'getInspo': data = getInspo_(params); break;
@@ -129,27 +130,52 @@ function getBootstrap_(identity) {
   const current = parseLocalDate_(today);
   const pocDay = Math.max(1, Math.floor((current.getTime() - start.getTime()) / 86400000) + 1);
   const checkins = activeRows_('Daily_Checkin').filter(function (row) {
-    return String(row.Local_Date_Text) >= shiftLocalDate_(today, -27);
+    return sheetLocalDate_(row.Local_Date_Text) >= shiftLocalDate_(today, -27);
   }).map(checkinToClient_);
   return { me: identity.profile, today: today, pocDay: pocDay, pocStartDate: startDate, checkins: checkins };
 }
 
+function getCheckinHistory_(params) {
+  const page = Math.max(0, Math.floor(Number(params.page) || 0));
+  const pageSize = 10;
+  const entries = activeRows_('Daily_Checkin').map(checkinToClient_)
+    .filter(function (entry) { return /^\d{4}-\d{2}-\d{2}$/.test(entry.localDate); })
+    .sort(function (a, b) { return b.localDate.localeCompare(a.localDate) || b.timestamp.localeCompare(a.timestamp); });
+  const grouped = {};
+  entries.forEach(function (entry) {
+    if (!grouped[entry.localDate]) grouped[entry.localDate] = [];
+    grouped[entry.localDate].push(entry);
+  });
+  const dates = Object.keys(grouped).sort().reverse();
+  const selectedDates = dates.slice(page * pageSize, (page + 1) * pageSize);
+  return {
+    days: selectedDates.map(function (date) { return { date: date, entries: grouped[date] }; }),
+    hasMore: dates.length > (page + 1) * pageSize
+  };
+}
+
 function checkinToClient_(row) {
   return {
-    localDate: String(row.Local_Date_Text), author: row.Author, stepsDone: bool_(row.Steps_Done),
+    id: row.Checkin_ID, localDate: sheetLocalDate_(row.Local_Date_Text), timestamp: String(row.Timestamp_UTC || ''),
+    author: row.Author, stepsDone: bool_(row.Steps_Done),
     workoutDone: bool_(row.Workout_Done), dietDone: bool_(row.Diet_Done), waterDone: bool_(row.Water_Done),
     moodEmoji: row.Mood_Emoji, weight: row.Weight_Optional, mealPhotoId: row.Meal_Photo_ID, highlightNote: row.Highlight_Note
   };
+}
+
+function sheetLocalDate_(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) return Utilities.formatDate(value, APP_TIME_ZONE, 'yyyy-MM-dd');
+  return String(value || '');
 }
 
 function saveCheckin_(p, identity) {
   const localDate = String(p.localDate || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(localDate)) throw new Error('INVALID_LOCAL_DATE');
   let photoId = '';
-  if (p.mealPhotoBase64) photoId = savePrivateImage_(p.mealPhotoBase64, 'meal-' + identity.profile + '-' + localDate + '.jpg');
+  if (p.mealPhotoBase64) photoId = savePrivateImage_(p.mealPhotoBase64, 'Meal Check-ins', localDate, 'meal-' + identity.profile + '-' + localDate + '-' + Utilities.getUuid() + '.jpg');
   const sheet = getSheet_('Daily_Checkin');
   const rows = getRows_(sheet);
-  const existing = rows.findIndex(function (row) { return String(row.Local_Date_Text) === localDate && row.Author === identity.profile; });
+  const existing = rows.findIndex(function (row) { return sheetLocalDate_(row.Local_Date_Text) === localDate && row.Author === identity.profile; });
   const record = {
     Checkin_ID: existing >= 0 ? rows[existing].Checkin_ID : Utilities.getUuid(),
     Local_Date_Text: localDate, Timestamp_UTC: new Date().toISOString(), Author: identity.profile,
@@ -174,17 +200,28 @@ function saveConfig_(p) {
   return { key: p.key, value: value };
 }
 
-function savePrivateImage_(base64, name) {
+function savePrivateImage_(base64, section, localDate, name) {
   if (typeof base64 !== 'string' || base64.length > 7000000) throw new Error('IMAGE_TOO_LARGE');
+  if (['Meal Check-ins', 'Feed Posts', 'Inspo Board'].indexOf(section) < 0) throw new Error('INVALID_MEDIA_SECTION');
+  parseLocalDate_(localDate);
   const folderId = PropertiesService.getScriptProperties().getProperty('DRIVE_FOLDER_ID');
   if (!folderId) throw new Error('DRIVE_FOLDER_NOT_CONFIGURED');
-  const folder = DriveApp.getFolderById(folderId);
-  if (folder.getSharingAccess() !== DriveApp.Access.PRIVATE) throw new Error('DRIVE_FOLDER_NOT_PRIVATE');
+  const root = DriveApp.getFolderById(folderId);
+  if (root.getSharingAccess() !== DriveApp.Access.PRIVATE) throw new Error('DRIVE_FOLDER_NOT_PRIVATE');
+  const sectionFolder = getOrCreatePrivateFolder_(root, section);
+  const folder = getOrCreatePrivateFolder_(sectionFolder, localDate);
   const bytes = Utilities.base64Decode(base64);
   const blob = Utilities.newBlob(bytes, 'image/jpeg', name);
   const file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
   return file.getId();
+}
+
+function getOrCreatePrivateFolder_(parent, name) {
+  const folders = parent.getFoldersByName(name);
+  const folder = folders.hasNext() ? folders.next() : parent.createFolder(name);
+  folder.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+  return folder;
 }
 
 function getMedia_(fileId, identity) {
@@ -193,13 +230,26 @@ function getMedia_(fileId, identity) {
   if (!folderId || DriveApp.getFolderById(folderId).getSharingAccess() !== DriveApp.Access.PRIVATE) throw new Error('MEDIA_NOT_FOUND');
   if (isLockedDeepTalkMedia_(String(fileId), identity)) throw new Error('MEDIA_LOCKED');
   const file = DriveApp.getFileById(String(fileId));
-  if (!file.getParents().hasNext()) throw new Error('MEDIA_NOT_FOUND');
-  let belongsToFolder = false;
-  const parents = file.getParents();
-  while (parents.hasNext()) if (parents.next().getId() === folderId) belongsToFolder = true;
-  if (!belongsToFolder || file.getSharingAccess() !== DriveApp.Access.PRIVATE) throw new Error('MEDIA_NOT_FOUND');
+  if (!fileIsInFolderTree_(file, folderId) || file.getSharingAccess() !== DriveApp.Access.PRIVATE) throw new Error('MEDIA_NOT_FOUND');
   const blob = file.getBlob();
   return { dataUrl: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+}
+
+function fileIsInFolderTree_(file, rootFolderId) {
+  const folders = [];
+  const parents = file.getParents();
+  while (parents.hasNext()) folders.push(parents.next());
+  const visited = {};
+  while (folders.length) {
+    const folder = folders.pop();
+    const id = folder.getId();
+    if (id === rootFolderId) return true;
+    if (visited[id]) continue;
+    visited[id] = true;
+    const ancestors = folder.getParents();
+    while (ancestors.hasNext()) folders.push(ancestors.next());
+  }
+  return false;
 }
 
 function isLockedDeepTalkMedia_(fileId, identity) {
@@ -219,12 +269,14 @@ function isLockedDeepTalkMedia_(fileId, identity) {
 }
 
 function savePost_(p, identity) {
-  const fullId = p.imageBase64 ? savePrivateImage_(p.imageBase64, 'post-' + Utilities.getUuid() + '.jpg') : '';
+  const timestamp = new Date();
+  const localDate = Utilities.formatDate(timestamp, APP_TIME_ZONE, 'yyyy-MM-dd');
+  const fullId = p.imageBase64 ? savePrivateImage_(p.imageBase64, 'Feed Posts', localDate, 'post-' + Utilities.getUuid() + '.jpg') : '';
   if (!fullId) throw new Error('IMAGE_REQUIRED');
-  const thumbId = p.thumbBase64 ? savePrivateImage_(p.thumbBase64, 'thumb-' + Utilities.getUuid() + '.jpg') : fullId;
+  const thumbId = p.thumbBase64 ? savePrivateImage_(p.thumbBase64, 'Feed Posts', localDate, 'thumb-' + Utilities.getUuid() + '.jpg') : fullId;
   const fitCheck = p.isFitCheck === true;
   appendRecord_('Feed_Posts', {
-    Post_ID: Utilities.getUuid(), Timestamp_UTC: new Date().toISOString(), Author: identity.profile,
+    Post_ID: Utilities.getUuid(), Timestamp_UTC: timestamp.toISOString(), Author: identity.profile,
     Full_Image_ID: fullId, Thumb_ID: thumbId, Caption: cleanText_(p.caption, 500),
     Is_FitCheck: fitCheck, Rating: fitCheck ? finiteNumber_(p.rating, 1, 10) : '', Is_Deleted: false
   });
@@ -278,11 +330,13 @@ function deletePost_(p, identity) {
 }
 
 function savePin_(p, identity) {
-  const imageId = p.imageBase64 ? savePrivateImage_(p.imageBase64, 'inspo-' + Utilities.getUuid() + '.jpg') : '';
+  const timestamp = new Date();
+  const localDate = Utilities.formatDate(timestamp, APP_TIME_ZONE, 'yyyy-MM-dd');
+  const imageId = p.imageBase64 ? savePrivateImage_(p.imageBase64, 'Inspo Board', localDate, 'inspo-' + Utilities.getUuid() + '.jpg') : '';
   if (!imageId) throw new Error('IMAGE_REQUIRED');
-  const thumbId = p.thumbBase64 ? savePrivateImage_(p.thumbBase64, 'inspo-thumb-' + Utilities.getUuid() + '.jpg') : imageId;
+  const thumbId = p.thumbBase64 ? savePrivateImage_(p.thumbBase64, 'Inspo Board', localDate, 'inspo-thumb-' + Utilities.getUuid() + '.jpg') : imageId;
   const tags = Array.isArray(p.tags) ? p.tags.map(function (tag) { return cleanText_(tag, 32); }).filter(Boolean).slice(0, 12) : [];
-  appendRecord_('Inspo_Board', { Pin_ID: Utilities.getUuid(), Timestamp_UTC: new Date().toISOString(), Author: identity.profile,
+  appendRecord_('Inspo_Board', { Pin_ID: Utilities.getUuid(), Timestamp_UTC: timestamp.toISOString(), Author: identity.profile,
     Collection_Name: cleanText_(p.collection, 80), Tags_CSV: tags.join(','), Full_Image_ID: imageId, Thumb_ID: thumbId,
     Note: cleanText_(p.note, 300), Link_URL: safeUrl_(p.linkUrl), Is_Deleted: false });
   updateTagCounts_(tags);
@@ -334,7 +388,7 @@ function getDeepTalk_(identity) {
   const partnerName = identity.profile === 'El' ? 'JT' : 'El';
   const partner = rows.find(function (row) { return row.Author === partnerName; });
   const unlocked = !!own || Date.now() - new Date(prompt.Prompt_Created_UTC).getTime() >= 24 * 60 * 60 * 1000;
-  return { coupleDate: prompt.Couple_Date_Text, questionId: prompt.Question_ID, question: prompt.Question,
+  return { coupleDate: sheetLocalDate_(prompt.Couple_Date_Text), questionId: prompt.Question_ID, question: prompt.Question,
     answer: own ? own.Content_Or_AudioID : '', partnerAnswer: unlocked && partner ? partner.Content_Or_AudioID : '',
     partnerName: partnerName, waiting: !unlocked && !partner, canAnswer: !own };
 }
@@ -342,7 +396,7 @@ function getDeepTalk_(identity) {
 function ensureDailyPrompt_() {
   const today = Utilities.formatDate(new Date(), APP_TIME_ZONE, 'yyyy-MM-dd');
   const findPrompt = function (rows) {
-    return rows.find(function (row) { return String(row.Couple_Date_Text) === today && row.Author === 'System'; });
+    return rows.find(function (row) { return sheetLocalDate_(row.Couple_Date_Text) === today && row.Author === 'System'; });
   };
   let rows = activeRows_('Deep_Talk');
   let existing = findPrompt(rows);

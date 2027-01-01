@@ -15,7 +15,26 @@ let feedHasMore = false;
 let selectedCollection = '';
 let selectedTag = '';
 let currentTags = [];
+let deepTalkCountdownTimer = null;
+let checkinHistoryPage = 0;
+let checkinHistoryLoaded = false;
+let checkinHistoryLoading = false;
 const mediaCache = new Map();
+const deferredMediaLoads = new WeakMap();
+const mediaObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (!entry.target.isConnected) {
+      mediaObserver.unobserve(entry.target);
+      deferredMediaLoads.delete(entry.target);
+      return;
+    }
+    if (!entry.isIntersecting) return;
+    mediaObserver.unobserve(entry.target);
+    const load = deferredMediaLoads.get(entry.target);
+    deferredMediaLoads.delete(entry.target);
+    if (load) load();
+  });
+}, { rootMargin: '240px 0px' }) : null;
 
 function getDeviceId() {
   let id = localStorage.getItem(LS_DEVICE_ID);
@@ -163,6 +182,18 @@ async function loadMediaInto(frame, fileId, alt) {
   }
 }
 
+function loadMediaWhenVisible(target, fileId, alt, className) {
+  const load = () => apiGet('getMedia', { fileId })
+    .then(result => target.replaceChildren(createImageElement(result.dataUrl, alt, className)))
+    .catch(() => { target.textContent = 'Photo unavailable'; });
+  if (!mediaObserver) {
+    load();
+    return;
+  }
+  deferredMediaLoads.set(target, load);
+  mediaObserver.observe(target);
+}
+
 async function loadBootstrap() {
   const cached = localStorage.getItem(LS_BOOTSTRAP);
   if (cached) {
@@ -273,7 +304,140 @@ function renderHeatmap(checkins) {
   }
 }
 
+function renderCheckinHistoryDay(day) {
+  const article = document.createElement('article');
+  article.className = 'history-day';
+  const heading = document.createElement('h3');
+  heading.textContent = day.date;
+  article.append(heading);
+
+  day.entries.forEach(entry => {
+    const record = document.createElement('div');
+    record.className = 'history-entry';
+    const title = document.createElement('strong');
+    title.textContent = `${entry.author} ${entry.moodEmoji || '✿'}`;
+    record.append(title);
+    const completed = [
+      entry.stepsDone && '👟 Steps',
+      entry.workoutDone && '💪 Workout',
+      entry.dietDone && '🥗 Ate well',
+      entry.waterDone && '💧 Water'
+    ].filter(Boolean);
+    const summary = document.createElement('p');
+    summary.textContent = completed.length ? completed.join(' · ') : 'Check-in saved';
+    record.append(summary);
+    if (entry.highlightNote) {
+      const note = document.createElement('p');
+      note.className = 'handwritten';
+      note.textContent = entry.highlightNote;
+      record.append(note);
+    }
+    if (entry.weight !== '' && entry.weight != null) {
+      const weight = document.createElement('small');
+      weight.textContent = `Weight: ${entry.weight} kg`;
+      record.append(weight);
+    }
+    if (entry.mealPhotoId) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn-secondary history-photo-button';
+      button.textContent = 'Show meal photo';
+      const photo = document.createElement('div');
+      photo.className = 'history-photo hidden';
+      let loaded = false;
+      button.addEventListener('click', async () => {
+        if (loaded) {
+          photo.classList.toggle('hidden');
+          return;
+        }
+        button.disabled = true;
+        button.textContent = 'Opening photo…';
+        try {
+          const media = await apiGet('getMedia', { fileId: entry.mealPhotoId });
+          photo.replaceChildren(createImageElement(media.dataUrl, `${entry.author}'s meal on ${day.date}`, 'history-image'));
+          photo.classList.remove('hidden');
+          loaded = true;
+          button.textContent = 'Hide meal photo';
+        } catch (error) {
+          button.textContent = `Photo unavailable: ${error.message}`;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      record.append(button, photo);
+    }
+    article.append(record);
+  });
+  return article;
+}
+
+async function loadCheckinHistory(reset) {
+  if (checkinHistoryLoading) return;
+  const list = document.getElementById('checkin-history-list');
+  const status = document.getElementById('checkin-history-status');
+  const more = document.getElementById('checkin-history-more');
+  if (reset) {
+    checkinHistoryPage = 0;
+    checkinHistoryLoaded = false;
+    list.replaceChildren();
+  }
+  checkinHistoryLoading = true;
+  more.disabled = true;
+  status.textContent = 'Opening the logbook…';
+  try {
+    const data = await apiGet('getCheckinHistory', { page: checkinHistoryPage });
+    data.days.forEach(day => list.append(renderCheckinHistoryDay(day)));
+    checkinHistoryPage += 1;
+    checkinHistoryLoaded = true;
+    status.textContent = data.days.length ? '' : 'No check-ins saved yet.';
+    more.classList.toggle('hidden', !data.hasMore);
+  } catch (error) {
+    status.textContent = `Couldn't open the logbook: ${error.message}`;
+    checkinHistoryLoaded = false;
+  } finally {
+    checkinHistoryLoading = false;
+    more.disabled = false;
+  }
+}
+
+function stopDeepTalkCountdown() {
+  if (deepTalkCountdownTimer !== null) {
+    window.clearInterval(deepTalkCountdownTimer);
+    deepTalkCountdownTimer = null;
+  }
+}
+
+function millisecondsUntilShanghaiMidnight(now) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Shanghai', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit'
+  }).formatToParts(now);
+  const time = {};
+  parts.forEach(part => { time[part.type] = Number(part.value); });
+  return ((24 - time.hour) * 3600 - time.minute * 60 - time.second) * 1000 - now.getMilliseconds();
+}
+
+function startDeepTalkCountdown(coupleDate) {
+  stopDeepTalkCountdown();
+  const label = document.getElementById('deep-talk-countdown');
+  const update = () => {
+    if (shanghaiDateString() !== coupleDate) {
+      stopDeepTalkCountdown();
+      label.textContent = 'A new daily question is ready…';
+      loadDeepTalk();
+      return;
+    }
+    const remaining = Math.max(0, Math.ceil(millisecondsUntilShanghaiMidnight(new Date()) / 1000));
+    const hours = String(Math.floor(remaining / 3600)).padStart(2, '0');
+    const minutes = String(Math.floor((remaining % 3600) / 60)).padStart(2, '0');
+    const seconds = String(remaining % 60).padStart(2, '0');
+    label.textContent = `New question in ${hours}:${minutes}:${seconds} · China time`;
+  };
+  update();
+  deepTalkCountdownTimer = window.setInterval(update, 1000);
+}
+
 function setTab(tab) {
+  if (tab !== 'talk') stopDeepTalkCountdown();
   activeTab = tab;
   document.querySelectorAll('.tab-panel').forEach(panel => {
     const selected = panel.id === `tab-${tab}`;
@@ -329,9 +493,9 @@ function renderPost(post) {
   card.append(header);
   const media = document.createElement('div');
   media.className = 'feed-media';
-  media.textContent = 'Opening photo…';
+  media.textContent = 'Photo loads as you scroll…';
   card.append(media);
-  apiGet('getMedia', { fileId: post.imageId }).then(result => media.replaceChildren(createImageElement(result.dataUrl, `${post.author}'s scrapbook photo`, 'feed-image'))).catch(() => { media.textContent = 'Photo unavailable'; });
+  loadMediaWhenVisible(media, post.imageId, `${post.author}'s scrapbook photo`, 'feed-image');
   if (post.caption) {
     const caption = document.createElement('p');
     caption.className = 'feed-caption';
@@ -468,6 +632,8 @@ async function loadDeepTalk() {
   container.textContent = "Opening today's page…";
   try {
     const data = await apiGet('getDeepTalk');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data.coupleDate)) throw new Error('The daily question date is invalid. Refresh the Apps Script deployment.');
+    startDeepTalkCountdown(data.coupleDate);
     const question = document.createElement('p');
     question.className = 'talk-question';
     question.textContent = data.question;
@@ -528,11 +694,10 @@ async function loadInspo() {
     data.pins.forEach(pin => {
       const figure = document.createElement('figure');
       figure.className = 'inspo-card';
-      const image = document.createElement('img');
-      image.loading = 'lazy';
-      image.alt = pin.note || `${pin.collection} inspiration`;
-      image.src = '';
-      apiGet('getMedia', { fileId: pin.imageId }).then(media => { image.src = media.dataUrl; }).catch(() => { image.alt = 'Photo unavailable'; });
+      const image = document.createElement('div');
+      image.className = 'inspo-media';
+      image.textContent = 'Photo loads as you scroll…';
+      loadMediaWhenVisible(image, pin.imageId, pin.note || `${pin.collection} inspiration`, 'inspo-image');
       const caption = document.createElement('figcaption');
       if (pin.note) {
         const note = document.createElement('p');
@@ -700,6 +865,7 @@ document.getElementById('save-checkin-btn').addEventListener('click', async even
     status.textContent = 'Saved in our scrapbook 🍓';
     launchConfetti();
     await loadBootstrap();
+    if (document.getElementById('checkin-history-details').open) await loadCheckinHistory(true);
   } catch (error) {
     status.textContent = `Couldn't save: ${error.message}`;
   } finally {
@@ -818,8 +984,13 @@ document.getElementById('new-collection-btn').addEventListener('click', () => {
 document.getElementById('inspo-collection').addEventListener('change', loadInspo);
 
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => setTab(button.dataset.tab)));
+document.getElementById('checkin-history-details').addEventListener('toggle', event => {
+  if (event.currentTarget.open && !checkinHistoryLoaded) loadCheckinHistory(true);
+});
+document.getElementById('checkin-history-more').addEventListener('click', () => loadCheckinHistory(false));
 document.getElementById('refresh-btn').addEventListener('click', async () => {
   await loadBootstrap();
+  if (document.getElementById('checkin-history-details').open) await loadCheckinHistory(true);
   if (activeTab === 'feed') await loadFeed(true);
   if (activeTab === 'talk') await loadDeepTalk();
   if (activeTab === 'inspo') await loadInspo();

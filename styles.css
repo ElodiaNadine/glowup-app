@@ -153,6 +153,15 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .heat-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 11px; color: var(--muted); font-size: .72rem; }
 .dot { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 3px; background: var(--heat-empty); }
 .dot.one { background: var(--heat-one); }.dot.both { background: var(--accent); }
+.history-disclosure summary { padding: 11px 13px; border: 1px solid var(--border); border-radius: 13px; background: var(--paper); font-weight: 700; cursor: pointer; }
+.checkin-history-list { display: grid; gap: 10px; margin: 12px 0; }
+.history-day { padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--paper); }
+.history-day h3 { margin: 0 0 7px; font: 600 1.08rem var(--serif); }
+.history-entry { padding: 8px 0; border-top: 1px dashed var(--border); }
+.history-entry p { margin: 4px 0; }
+.history-photo-button { min-height: 38px; margin-top: 7px; }
+.history-photo { margin-top: 8px; }
+.history-image { display: block; width: min(100%, 280px); border-radius: 12px; }
 .postage-badge { display: grid; place-items: center; width: 43px; height: 46px; transform: rotate(5deg); border: 1px dashed var(--accent); color: var(--accent); font-size: .67rem; font-weight: 700; line-height: 1.1; }
 .bottom-nav { position: fixed; z-index: 15; bottom: 0; left: 0; right: 0; display: flex; padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: color-mix(in srgb, var(--card) 95%, transparent); backdrop-filter: blur(14px); }
 .nav-item { flex: 1; display: flex; align-items: center; flex-direction: column; gap: 2px; padding: 2px; border: 0; background: transparent; color: var(--muted); font-size: .67rem; cursor: pointer; }
@@ -188,7 +197,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .comment-form button { border: 0; background: transparent; color: var(--accent); font-weight: 700; cursor: pointer; }
 .inspo-grid { columns: 2; column-gap: 12px; margin-top: 11px; }
 .inspo-card { break-inside: avoid; overflow: hidden; margin: 0 0 12px; border: 1px solid var(--border); border-radius: 15px; background: var(--card); box-shadow: var(--shadow); }
+.inspo-media { display: grid; min-height: 100px; place-items: center; padding: 10px; background: var(--heat-empty); color: var(--muted); font-size: .74rem; text-align: center; }
 .inspo-card img { display: block; width: 100%; min-height: 100px; object-fit: cover; background: var(--heat-empty); }
+.inspo-card .inspo-image { min-height: 100px; padding: 0; }
 .inspo-card figcaption { padding: 9px; font-size: .78rem; overflow-wrap: anywhere; }
 .inspo-card figcaption p { margin: 0 0 5px; }
 .inspo-card a { color: var(--accent); }

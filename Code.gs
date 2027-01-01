@@ -55,10 +55,11 @@ function setupDatabase() {
     }
   });
   migrateLegacyProfiles_();
-  const triggers = ScriptApp.getProjectTriggers();
-  if (!triggers.some(function (trigger) { return trigger.getHandlerFunction() === 'dailyDeepTalkTrigger'; })) {
-    ScriptApp.newTrigger('dailyDeepTalkTrigger').timeBased().everyDays(1).atHour(8).create();
-  }
+  ScriptApp.getProjectTriggers().forEach(function (trigger) {
+    if (trigger.getHandlerFunction() === 'dailyDeepTalkTrigger') ScriptApp.deleteTrigger(trigger);
+  });
+  ScriptApp.newTrigger('dailyDeepTalkTrigger').timeBased()
+    .everyDays(1).atHour(0).nearMinute(0).inTimezone(APP_TIME_ZONE).create();
   return 'Database ready. Configure secrets with setupSecrets().';
 }
 

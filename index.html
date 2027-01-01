@@ -114,6 +114,17 @@
           <div id="heatmap-grid" class="heatmap-grid" aria-label="28 day couple check-in heatmap"></div>
           <div class="heat-legend"><span><i class="dot empty"></i>Rest day</span><span><i class="dot one"></i>One of us</span><span><i class="dot both"></i>Both of us</span></div>
         </section>
+
+        <section class="paper-card section-card">
+          <div class="folder-tab">Pages we keep</div>
+          <h2 class="section-title">Our little <em>logbook</em></h2>
+          <details id="checkin-history-details" class="history-disclosure">
+            <summary>Open previous check-ins</summary>
+            <p id="checkin-history-status" class="helper-text" role="status"></p>
+            <div id="checkin-history-list" class="checkin-history-list"></div>
+            <button id="checkin-history-more" class="btn-secondary hidden" type="button">Load older days</button>
+          </details>
+        </section>
       </section>
 
       <section id="tab-talk" class="tab-panel hidden" aria-labelledby="nav-talk">
@@ -123,6 +134,7 @@
         </article>
         <section class="paper-card section-card">
           <div class="folder-tab">Today's deep talk</div>
+          <p id="deep-talk-countdown" class="helper-text" aria-live="polite">A new question at 00:00 China time</p>
           <div id="deep-talk-content"><p class="muted">Opening today's page…</p></div>
         </section>
       </section>
