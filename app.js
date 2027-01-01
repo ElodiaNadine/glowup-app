@@ -1,5 +1,4 @@
 const API_URL = 'PASTE_YOUR_WEB_APP_URL_HERE';
-
 const LS_TOKEN = 'glowup_token';
 const LS_DEVICE_ID = 'glowup_device_id';
 const LS_BOOTSTRAP = 'glowup_bootstrap_cache';
@@ -9,49 +8,70 @@ const LS_ACCENT = 'glowup_accent';
 let selectedProfile = 'Me';
 let selectedMood = '';
 let habits = { steps: false, workout: false, diet: false, water: false };
-let pendingMealBase64 = '';
-let mediaCache = {}; // fileId -> dataUrl in memory
+let pendingMeal = null;
+let activeTab = 'home';
+let currentFeedPage = 0;
+let feedHasMore = false;
+let selectedCollection = '';
+let selectedTag = '';
+let currentTags = [];
+const mediaCache = new Map();
 
 function getDeviceId() {
   let id = localStorage.getItem(LS_DEVICE_ID);
   if (!id) {
-    id = (crypto.randomUUID ? crypto.randomUUID() : 'dev-' + Math.random().toString(36).slice(2) + Date.now());
+    id = crypto.randomUUID ? crypto.randomUUID() : `dev-${Math.random().toString(36).slice(2)}-${Date.now()}`;
     localStorage.setItem(LS_DEVICE_ID, id);
   }
   return id;
 }
 
-function getLocalDateString() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function shanghaiDateString(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(date);
+  const value = {};
+  parts.forEach(part => { value[part.type] = part.value; });
+  return `${value.year}-${value.month}-${value.day}`;
 }
 
 function applySavedTheme() {
   const theme = localStorage.getItem(LS_THEME) || 'light';
   document.documentElement.setAttribute('data-theme', theme);
-  document.getElementById('theme-toggle-btn').textContent = theme === 'dark' ? '☀️' : '🌙';
+  const themeButton = document.getElementById('theme-toggle-btn');
+  themeButton.textContent = theme === 'dark' ? '☀️ Switch to strawberry paper' : '🌙 Switch to cocoa journal';
   const accent = localStorage.getItem(LS_ACCENT);
   if (accent) {
-    document.documentElement.style.setProperty('--accent-primary', accent);
+    document.documentElement.style.setProperty('--accent', accent);
     document.getElementById('custom-color-picker').value = accent;
   }
 }
 
 async function apiGet(action, extraParams = {}) {
-  const token = localStorage.getItem(LS_TOKEN) || '';
-  const qs = new URLSearchParams({ action, token, ...extraParams });
-  const res = await fetch(`${API_URL}?${qs.toString()}`);
-  return res.json();
+  if (API_URL === 'PASTE_YOUR_WEB_APP_URL_HERE') throw new Error('Set API_URL in app.js to your deployed Apps Script Web App URL.');
+  const params = new URLSearchParams({ action, token: localStorage.getItem(LS_TOKEN) || '', ...extraParams });
+  const response = await fetch(`${API_URL}?${params.toString()}`);
+  if (!response.ok) throw new Error(`API request failed (${response.status}).`);
+  const result = await response.json();
+  if (!result.ok) throw new Error(result.message || result.error || 'API request failed.');
+  return result.data;
 }
 
 async function apiPost(payload) {
-  const token = localStorage.getItem(LS_TOKEN) || '';
-  const res = await fetch(API_URL, {
+  if (API_URL === 'PASTE_YOUR_WEB_APP_URL_HERE') throw new Error('Set API_URL in app.js to your deployed Apps Script Web App URL.');
+  const response = await fetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ ...payload, token })
+    body: JSON.stringify({ ...payload, token: localStorage.getItem(LS_TOKEN) || '' })
   });
-  return res.json();
+  if (!response.ok) throw new Error(`API request failed (${response.status}).`);
+  const result = await response.json();
+  if (!result.ok) {
+    const error = new Error(result.message || result.error || 'API request failed.');
+    error.code = result.error;
+    throw error;
+  }
+  return result.data;
 }
 
 function showGate() {
@@ -64,306 +84,727 @@ function showApp() {
   document.getElementById('app-shell').classList.remove('hidden');
 }
 
-// Client-side image compression (~600px JPEG 0.75 for fast meal polaroids)
-function compressImage(file, maxWidth = 600, quality = 0.75) {
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+function compressImage(file, maxWidth, quality) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = e => {
-      const img = new Image();
-      img.onload = () => {
-        const scale = Math.min(1, maxWidth / img.width);
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error('The selected file is not a readable image.'));
+      image.onload = () => {
+        const scale = Math.min(1, maxWidth / image.width);
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        if (!context) return reject(new Error('Image compression is not available in this browser.'));
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/jpeg', quality);
         resolve({ dataUrl, base64: dataUrl.split(',')[1] });
       };
-      img.onerror = reject;
-      img.src = e.target.result;
+      image.src = reader.result;
     };
-    reader.onerror = reject;
     reader.readAsDataURL(file);
   });
 }
 
-function launchConfetti() {
-  const emojis = ['🍓', '✨', '💖', '🎉'];
-  for (let i = 0; i < 18; i++) {
-    const el = document.createElement('div');
-    el.className = 'confetti-piece';
-    el.textContent = emojis[i % emojis.length];
-    el.style.left = Math.random() * 95 + 'vw';
-    el.style.animationDelay = (Math.random() * 0.4) + 's';
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 1900);
-  }
+async function compressVariants(file) {
+  const [full, thumb] = await Promise.all([compressImage(file, 1080, 0.8), compressImage(file, 220, 0.6)]);
+  return { full, thumb };
 }
 
-async function loadPolaroidImage(profile, fileId) {
-  const frame = document.getElementById(`polaroid-${profile}`);
-  if (!fileId) {
-    frame.textContent = 'No pic yet';
-    return;
-  }
-  if (mediaCache[fileId]) {
-    frame.innerHTML = `<img src="${mediaCache[fileId]}" alt="${profile} meal" />`;
-    return;
-  }
-  frame.textContent = 'Loading...';
-  try {
-    const res = await apiGet('getMedia', { fileId });
-    if (res.ok && res.dataUrl) {
-      mediaCache[fileId] = res.dataUrl;
-      frame.innerHTML = `<img src="${res.dataUrl}" alt="${profile} meal" />`;
-    } else {
-      frame.textContent = 'No pic yet';
+function launchConfetti() {
+  ['🍓', '✨', '💖', '🌸'].forEach((emoji, index) => {
+    for (let count = 0; count < 4; count += 1) {
+      const piece = document.createElement('span');
+      piece.className = 'confetti-piece';
+      piece.textContent = emoji;
+      piece.style.left = `${Math.random() * 95}vw`;
+      piece.style.animationDelay = `${Math.random() * 0.3}s`;
+      document.body.appendChild(piece);
+      window.setTimeout(() => piece.remove(), 1800);
     }
-  } catch (_) {
-    frame.textContent = 'Load failed';
+  });
+}
+
+async function loadMediaInto(frame, fileId, alt) {
+  if (!fileId) {
+    frame.textContent = 'A little yum?';
+    return;
+  }
+  try {
+    let dataUrl = mediaCache.get(fileId);
+    if (!dataUrl) {
+      const result = await apiGet('getMedia', { fileId });
+      dataUrl = result.dataUrl;
+      mediaCache.set(fileId, dataUrl);
+    }
+    const image = document.createElement('img');
+    image.src = dataUrl;
+    image.alt = alt;
+    frame.replaceChildren(image);
+  } catch (error) {
+    frame.textContent = error.message === 'UNAUTHORIZED' ? 'Unlock to view' : 'Photo unavailable';
   }
 }
 
 async function loadBootstrap() {
   const cached = localStorage.getItem(LS_BOOTSTRAP);
   if (cached) {
-    try { renderHome(JSON.parse(cached)); } catch (_) {}
+    try { renderHome(JSON.parse(cached)); } catch (error) { console.warn('Ignoring invalid saved scrapbook cache.', error); }
   }
-
   try {
-    const res = await apiGet('getBootstrap');
-    if (!res.ok) {
-      if (res.error === 'UNAUTHORIZED') {
-        localStorage.removeItem(LS_TOKEN);
-        showGate();
-      }
+    const data = await apiGet('getBootstrap');
+    localStorage.setItem(LS_BOOTSTRAP, JSON.stringify(data));
+    renderHome(data);
+  } catch (error) {
+    if (error.code === 'UNAUTHORIZED' || error.message === 'UNAUTHORIZED') {
+      localStorage.removeItem(LS_TOKEN);
+      showGate();
       return;
     }
-    localStorage.setItem(LS_BOOTSTRAP, JSON.stringify(res.data));
-    renderHome(res.data);
-  } catch (err) {
-    console.error('Bootstrap error:', err);
+    if (!cached) document.getElementById('checkin-status').textContent = `Couldn't refresh: ${error.message}`;
+    console.error('Could not refresh the scrapbook.', error);
   }
 }
 
 function renderHome(data) {
-  const todayLocal = getLocalDateString();
-  document.getElementById('hero-day').textContent = `🍓 Day ${data.pocDay} of Glow-Up`;
-  document.getElementById('checkin-date-label').textContent = todayLocal;
-  document.getElementById('poc-start-input').value = data.pocStartDate || todayLocal;
-
+  const today = data.today || shanghaiDateString();
+  document.getElementById('hero-day').innerHTML = `Day ${Number(data.pocDay) || 1} of our <em>glow-up</em>`;
+  document.getElementById('checkin-date-label').textContent = today;
+  document.getElementById('poc-start-input').value = data.pocStartDate || today;
   const checkins = data.checkins || [];
-  let bothDone = 0;
-
-  ['Me', 'BF'].forEach(p => {
-    const entry = checkins.find(c => c.localDate === todayLocal && c.author === p);
-    const moodEl = document.getElementById(`status-mood-${p}`);
-    const textEl = document.getElementById(`status-text-${p}`);
-
-    if (entry) {
-      bothDone++;
-      const count = [entry.stepsDone, entry.workoutDone, entry.dietDone, entry.waterDone].filter(Boolean).length;
-      moodEl.textContent = entry.moodEmoji || '🍓';
-      textEl.textContent = entry.highlightNote ? `"${entry.highlightNote}"` : `${count}/4 stickers done`;
-      loadPolaroidImage(p, entry.mealPhotoId);
-    } else {
-      moodEl.textContent = '🤍';
-      textEl.textContent = 'Not logged yet';
-      loadPolaroidImage(p, '');
+  let peopleCheckedIn = 0;
+  ['Me', 'BF'].forEach(profile => {
+    const entry = checkins.find(item => item.localDate === today && item.author === profile);
+    const mood = document.getElementById(`status-mood-${profile}`);
+    const status = document.getElementById(`status-text-${profile}`);
+    if (!entry) {
+      mood.textContent = '🤍';
+      status.textContent = 'Not logged yet';
+      loadMediaInto(document.getElementById(`polaroid-${profile}`), '', `${profile} meal`);
+      return;
     }
+    peopleCheckedIn += 1;
+    mood.textContent = entry.moodEmoji || '🍓';
+    const done = [entry.stepsDone, entry.workoutDone, entry.dietDone, entry.waterDone].filter(Boolean).length;
+    status.textContent = entry.highlightNote ? `“${entry.highlightNote}”` : `${done}/4 little steps`;
+    loadMediaInto(document.getElementById(`polaroid-${profile}`), entry.mealPhotoId, `${profile}'s meal`);
   });
-
-  document.getElementById('streak-badge').classList.toggle('hidden', bothDone < 2);
-
-  // Fill current user's form
-  const myToday = checkins.find(c => c.localDate === todayLocal && c.author === data.me);
+  document.getElementById('streak-badge').classList.toggle('hidden', peopleCheckedIn < 2);
+  const me = checkins.find(item => item.localDate === today && item.author === data.me);
   habits = {
-    steps: !!(myToday && myToday.stepsDone),
-    workout: !!(myToday && myToday.workoutDone),
-    diet: !!(myToday && myToday.dietDone),
-    water: !!(myToday && myToday.waterDone)
+    steps: !!(me && me.stepsDone), workout: !!(me && me.workoutDone),
+    diet: !!(me && me.dietDone), water: !!(me && me.waterDone)
   };
-  document.querySelectorAll('.sticker-tile').forEach(btn => {
-    btn.classList.toggle('active', habits[btn.dataset.habit]);
-  });
-
-  selectedMood = (myToday && myToday.moodEmoji) || '';
-  document.querySelectorAll('.mood-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.mood === selectedMood);
-  });
-
-  document.getElementById('chk-highlight').value = (myToday && myToday.highlightNote) || '';
-  document.getElementById('chk-weight').value = (myToday && myToday.weight) || '';
-
+  document.querySelectorAll('.sticker-tile').forEach(button => button.classList.toggle('active', !!habits[button.dataset.habit]));
+  selectedMood = me && me.moodEmoji || '';
+  document.querySelectorAll('.mood-btn').forEach(button => button.classList.toggle('active', button.dataset.mood === selectedMood));
+  document.getElementById('chk-highlight').value = me && me.highlightNote || '';
+  document.getElementById('chk-weight').value = me && me.weight || '';
   renderHeatmap(checkins);
 }
 
 function renderHeatmap(checkins) {
-  const grid = document.getElementById('heatmap-grid');
-  grid.innerHTML = '';
-
-  const byDate = {};
-  checkins.forEach(c => {
-    const didAny = c.stepsDone || c.workoutDone || c.dietDone || c.waterDone || c.moodEmoji || c.mealPhotoId;
-    if (!didAny) return;
-    if (!byDate[c.localDate]) byDate[c.localDate] = new Set();
-    byDate[c.localDate].add(c.author);
+  const byDate = new Map();
+  checkins.forEach(entry => {
+    const didAnything = entry.stepsDone || entry.workoutDone || entry.dietDone || entry.waterDone || entry.moodEmoji || entry.mealPhotoId;
+    if (!didAnything) return;
+    if (!byDate.has(entry.localDate)) byDate.set(entry.localDate, new Set());
+    byDate.get(entry.localDate).add(entry.author);
   });
-
-  const today = new Date();
-  for (let i = 27; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const count = byDate[key] ? byDate[key].size : 0;
+  const today = shanghaiDateString();
+  const [year, month, day] = today.split('-').map(Number);
+  const base = new Date(Date.UTC(year, month - 1, day));
+  const grid = document.getElementById('heatmap-grid');
+  grid.replaceChildren();
+  for (let offset = 27; offset >= 0; offset -= 1) {
+    const date = new Date(base);
+    date.setUTCDate(date.getUTCDate() - offset);
+    const key = date.toISOString().slice(0, 10);
+    const count = byDate.get(key)?.size || 0;
     const cell = document.createElement('div');
     cell.className = `heat-cell level-${Math.min(count, 2)}`;
-    cell.textContent = d.getDate();
+    cell.textContent = String(date.getUTCDate());
+    cell.title = `${key}: ${count === 2 ? 'both checked in' : count === 1 ? 'one check-in' : 'no check-ins'}`;
     grid.appendChild(cell);
   }
 }
 
-// ==========================================
-// EVENT LISTENERS
-// ==========================================
+function setTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.tab-panel').forEach(panel => {
+    const selected = panel.id === `tab-${tab}`;
+    panel.classList.toggle('hidden', !selected);
+    panel.classList.toggle('active', selected);
+  });
+  document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
+  if (tab === 'talk') loadDeepTalk();
+  if (tab === 'feed' && currentFeedPage === 0) loadFeed(true);
+  if (tab === 'inspo') loadInspo();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
-document.querySelectorAll('.profile-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    selectedProfile = btn.dataset.profile;
-    document.querySelectorAll('.profile-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+function createImageElement(dataUrl, alt, className) {
+  const image = document.createElement('img');
+  image.src = dataUrl;
+  image.alt = alt;
+  image.className = className;
+  image.loading = 'lazy';
+  return image;
+}
+
+async function loadFeed(reset) {
+  if (reset) {
+    currentFeedPage = 0;
+    document.getElementById('feed-list').replaceChildren();
+  }
+  const more = document.getElementById('feed-more-btn');
+  more.disabled = true;
+  try {
+    const data = await apiGet('getFeed', { page: currentFeedPage });
+    feedHasMore = data.hasMore;
+    more.classList.toggle('hidden', !feedHasMore);
+    data.posts.forEach(post => renderPost(post));
+    currentFeedPage += 1;
+  } catch (error) {
+    document.getElementById('feed-compose-status').textContent = `Couldn't load feed: ${error.message}`;
+  } finally {
+    more.disabled = false;
+  }
+}
+
+function renderPost(post) {
+  const card = document.createElement('article');
+  card.className = 'feed-card paper-card';
+  const header = document.createElement('div');
+  header.className = 'feed-card-head';
+  const author = document.createElement('strong');
+  author.textContent = `${post.author} ✿${post.fitCheck ? ` · Fit check ${post.rating}/10` : ''}`;
+  const date = document.createElement('small');
+  date.textContent = new Date(post.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  header.append(author, date);
+  card.append(header);
+  const media = document.createElement('div');
+  media.className = 'feed-media';
+  media.textContent = 'Opening photo…';
+  card.append(media);
+  apiGet('getMedia', { fileId: post.imageId }).then(result => media.replaceChildren(createImageElement(result.dataUrl, `${post.author}'s scrapbook photo`, 'feed-image'))).catch(() => { media.textContent = 'Photo unavailable'; });
+  if (post.caption) {
+    const caption = document.createElement('p');
+    caption.className = 'feed-caption';
+    caption.textContent = post.caption;
+    card.append(caption);
+  }
+  const actions = document.createElement('div');
+  actions.className = 'feed-actions';
+  ['❤️', '✨', '😍', '👏'].forEach(emoji => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `reaction-btn${post.reactions.some(reaction => reaction.emoji === emoji && reaction.author === currentProfile()) ? ' active' : ''}`;
+    button.textContent = `${emoji} ${post.reactions.filter(reaction => reaction.emoji === emoji).length || ''}`;
+    button.addEventListener('click', async () => {
+      try { await apiPost({ action: 'addReaction', postId: post.id, emoji }); await loadFeed(true); }
+      catch (error) { showActionMessage(error.message); }
+    });
+    actions.append(button);
+  });
+  const customReaction = document.createElement('button');
+  customReaction.type = 'button';
+  customReaction.className = 'reaction-btn';
+  customReaction.textContent = '＋ Emoji';
+  customReaction.addEventListener('click', () => openEmojiReaction(post.id));
+  actions.append(customReaction);
+  const commentButton = document.createElement('button');
+  commentButton.type = 'button';
+  commentButton.className = 'reaction-btn';
+  commentButton.textContent = '💬 Add a note';
+  commentButton.addEventListener('click', () => openCommentForm(post.id));
+  actions.append(commentButton);
+  if (post.author === currentProfile()) {
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'reaction-btn';
+    deleteButton.textContent = '🗑 Delete my post';
+    deleteButton.addEventListener('click', async () => {
+      if (!window.confirm('Delete this post from your feed?')) return;
+      try { await apiPost({ action: 'deletePost', postId: post.id }); await loadFeed(true); }
+      catch (error) { showActionMessage(error.message); }
+    });
+    actions.append(deleteButton);
+  }
+  card.append(actions);
+  if (post.comments.length) {
+    const comments = document.createElement('div');
+    comments.className = 'comment-list';
+    post.comments.forEach(comment => {
+      const line = document.createElement('p');
+      const strong = document.createElement('strong');
+      strong.textContent = `${comment.author}: `;
+      line.append(strong, document.createTextNode(comment.text));
+      comments.append(line);
+    });
+    card.append(comments);
+  }
+  document.getElementById('feed-list').append(card);
+}
+
+function currentProfile() {
+  try { return JSON.parse(localStorage.getItem(LS_BOOTSTRAP) || '{}').me || selectedProfile; }
+  catch (error) { return selectedProfile; }
+}
+
+function openModal(title, content) {
+  document.getElementById('action-title').textContent = title;
+  document.getElementById('action-content').replaceChildren(content);
+  document.getElementById('action-modal').classList.remove('hidden');
+}
+
+function showActionMessage(message) {
+  const content = document.createElement('p');
+  content.className = 'muted';
+  content.textContent = message;
+  openModal('A little note', content);
+}
+
+function openCommentForm(postId) {
+  const form = document.createElement('form');
+  form.className = 'comment-form';
+  const input = document.createElement('input');
+  input.maxLength = 500;
+  input.placeholder = 'Write a little note…';
+  input.required = true;
+  const submit = document.createElement('button');
+  submit.type = 'submit';
+  submit.textContent = 'Send';
+  form.append(input, submit);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      await apiPost({ action: 'addComment', targetType: 'post', targetId: postId, text: input.value });
+      document.getElementById('action-modal').classList.add('hidden');
+      await loadFeed(true);
+    } catch (error) {
+      submit.disabled = false;
+      showActionMessage(error.message);
+    }
+  });
+  openModal('Leave a little note', form);
+  input.focus();
+}
+
+function openEmojiReaction(postId) {
+  const form = document.createElement('form');
+  const input = document.createElement('input');
+  input.maxLength = 12;
+  input.required = true;
+  input.placeholder = 'Add an emoji 💖';
+  const button = document.createElement('button');
+  button.type = 'submit';
+  button.className = 'btn-primary';
+  button.textContent = 'React →';
+  form.append(input, button);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    button.disabled = true;
+    try {
+      await apiPost({ action: 'addReaction', postId, emoji: input.value.trim() });
+      document.getElementById('action-modal').classList.add('hidden');
+      await loadFeed(true);
+    } catch (error) {
+      button.disabled = false;
+      showActionMessage(error.message);
+    }
+  });
+  openModal('Choose your reaction', form);
+  input.focus();
+}
+
+async function loadDeepTalk() {
+  const container = document.getElementById('deep-talk-content');
+  container.textContent = "Opening today's page…";
+  try {
+    const data = await apiGet('getDeepTalk');
+    const question = document.createElement('p');
+    question.className = 'talk-question';
+    question.textContent = data.question;
+    container.replaceChildren(question);
+    if (data.answer) {
+      const own = document.createElement('div');
+      own.className = 'answer-card';
+      own.innerHTML = `<strong>Your note</strong><p>${escapeHtml(data.answer)}</p>`;
+      container.append(own);
+    } else if (data.canAnswer) {
+      const form = document.createElement('form');
+      const answer = document.createElement('textarea');
+      answer.maxLength = 4000;
+      answer.required = true;
+      answer.placeholder = 'Take your time. This is just for the two of you…';
+      const button = document.createElement('button');
+      button.className = 'btn-primary';
+      button.textContent = 'Save my answer →';
+      form.append(answer, button);
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        button.disabled = true;
+        try {
+          await apiPost({ action: 'saveDeepTalkAnswer', questionId: data.questionId, answer: answer.value });
+          await loadDeepTalk();
+        } catch (error) {
+          button.disabled = false;
+          document.getElementById('deep-talk-content').append(document.createTextNode(error.message));
+        }
+      });
+      container.append(form);
+    }
+    if (data.partnerAnswer) {
+      const partner = document.createElement('div');
+      partner.className = 'answer-card';
+      partner.innerHTML = `<strong>${escapeHtml(data.partnerName)}'s note</strong><p>${escapeHtml(data.partnerAnswer)}</p>`;
+      container.append(partner);
+    } else if (data.waiting) {
+      const waiting = document.createElement('div');
+      waiting.className = 'waiting-card';
+      waiting.textContent = `Your answer is tucked away. Waiting for ${data.partnerName}'s reply before opening their page 💌`;
+      container.append(waiting);
+    }
+  } catch (error) {
+    container.innerHTML = `<p class="muted">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function loadInspo() {
+  const params = {};
+  if (selectedCollection) params.collection = selectedCollection;
+  if (selectedTag) params.tag = selectedTag;
+  const grid = document.getElementById('inspo-grid');
+  try {
+    const data = await apiGet('getInspo', params);
+    renderInspoControls(data);
+    grid.replaceChildren();
+    data.pins.forEach(pin => {
+      const figure = document.createElement('figure');
+      figure.className = 'inspo-card';
+      const image = document.createElement('img');
+      image.loading = 'lazy';
+      image.alt = pin.note || `${pin.collection} inspiration`;
+      image.src = '';
+      apiGet('getMedia', { fileId: pin.imageId }).then(media => { image.src = media.dataUrl; }).catch(() => { image.alt = 'Photo unavailable'; });
+      const caption = document.createElement('figcaption');
+      if (pin.note) {
+        const note = document.createElement('p');
+        note.textContent = pin.note;
+        caption.append(note);
+      }
+      const metadata = document.createElement('small');
+      metadata.textContent = `${pin.collection || 'Inspo'}${pin.tags.length ? ` · ${pin.tags.map(tag => `#${tag}`).join(' ')}` : ''}`;
+      caption.append(metadata);
+      if (pin.linkUrl) {
+        const link = document.createElement('a');
+        link.href = pin.linkUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Open link →';
+        caption.append(document.createElement('br'), link);
+      }
+      figure.append(image, caption);
+      grid.append(figure);
+    });
+    if (!data.pins.length) grid.innerHTML = '<p class="muted">Nothing pinned here just yet.</p>';
+  } catch (error) {
+    grid.innerHTML = `<p class="muted">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function renderInspoControls(data) {
+  const select = document.getElementById('inspo-collection');
+  const previous = select.value;
+  select.replaceChildren(new Option('Choose a collection', ''));
+  data.collections.forEach(item => select.add(new Option(`${item.emoji || '🍓'} ${item.name}`, item.name)));
+  select.value = previous;
+  const suggestions = document.getElementById('known-tags');
+  suggestions.replaceChildren(...data.tags.map(tag => new Option(tag, tag)));
+  const filters = document.getElementById('collection-filters');
+  filters.replaceChildren();
+  [['All', ''], ...data.collections.map(item => [item.name, item.name])].forEach(([label, value]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `filter-pill${selectedCollection === value ? ' active' : ''}`;
+    button.textContent = value ? `${data.collections.find(item => item.name === value)?.emoji || '🍓'} ${label}` : label;
+    button.addEventListener('click', () => { selectedCollection = value; loadInspo(); });
+    filters.append(button);
+  });
+  const tagFilters = document.getElementById('tag-filters');
+  tagFilters.replaceChildren();
+  [['# All tags', ''], ...data.tags.map(tag => [`#${tag}`, tag])].forEach(([label, value]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `filter-pill${selectedTag === value ? ' active' : ''}`;
+    button.textContent = label;
+    button.addEventListener('click', () => { selectedTag = value; loadInspo(); });
+    tagFilters.append(button);
+  });
+}
+
+function addCurrentTag() {
+  const input = document.getElementById('tag-input');
+  const tag = input.value.trim().replace(/^#/, '').slice(0, 32);
+  if (!tag || currentTags.some(item => item.toLowerCase() === tag.toLowerCase())) return;
+  currentTags.push(tag);
+  input.value = '';
+  renderTagChips();
+}
+
+function renderTagChips() {
+  const area = document.getElementById('tag-chips');
+  area.replaceChildren();
+  currentTags.forEach((tag, index) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'tag-chip';
+    chip.textContent = `#${tag} ×`;
+    chip.addEventListener('click', () => { currentTags.splice(index, 1); renderTagChips(); });
+    area.append(chip);
+  });
+}
+
+document.querySelectorAll('.profile-btn').forEach(button => {
+  button.addEventListener('click', () => {
+    selectedProfile = button.dataset.profile;
+    document.querySelectorAll('.profile-btn').forEach(item => item.classList.toggle('active', item === button));
   });
 });
 
-document.getElementById('unlock-btn').addEventListener('click', async () => {
-  const btn = document.getElementById('unlock-btn');
-  const errEl = document.getElementById('gate-error');
+async function unlock() {
+  const button = document.getElementById('unlock-btn');
+  const error = document.getElementById('gate-error');
   const passphrase = document.getElementById('passphrase-input').value;
-  errEl.textContent = '';
-  if (!passphrase) { errEl.textContent = 'Please enter the passphrase.'; return; }
-
-  btn.disabled = true;
-  btn.textContent = 'Unlocking...';
+  error.textContent = '';
+  if (!passphrase) { error.textContent = 'Please enter your shared passphrase.'; return; }
+  button.disabled = true;
+  button.innerHTML = 'Opening our scrapbook…';
   try {
-    const res = await apiPost({ action: 'unlock', passphrase, deviceId: getDeviceId(), profile: selectedProfile });
-    if (!res.ok) {
-      errEl.textContent = res.message || `Error: ${res.error}` + (res.triesLeft !== undefined ? ` (${res.triesLeft} tries left)` : '');
-      return;
-    }
-    localStorage.setItem(LS_TOKEN, res.token);
+    const result = await apiPost({ action: 'unlock', passphrase, deviceId: getDeviceId(), profile: selectedProfile });
+    localStorage.setItem(LS_TOKEN, result.token);
     document.getElementById('passphrase-input').value = '';
     showApp();
-    loadBootstrap();
-  } catch (_) {
-    errEl.textContent = 'Network error. Check your API_URL.';
+    await loadBootstrap();
+  } catch (failure) {
+    error.textContent = failure.message;
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Unlock';
+    button.disabled = false;
+    button.innerHTML = 'Unlock <span>→</span>';
   }
-});
+}
 
-document.querySelectorAll('.sticker-tile').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const h = btn.dataset.habit;
-    habits[h] = !habits[h];
-    btn.classList.toggle('active', habits[h]);
-  });
-});
+document.getElementById('unlock-btn').addEventListener('click', unlock);
+document.getElementById('passphrase-input').addEventListener('keydown', event => { if (event.key === 'Enter') unlock(); });
+document.querySelectorAll('.sticker-tile').forEach(button => button.addEventListener('click', () => {
+  const habit = button.dataset.habit;
+  habits[habit] = !habits[habit];
+  button.classList.toggle('active', habits[habit]);
+}));
+document.querySelectorAll('.mood-btn').forEach(button => button.addEventListener('click', () => {
+  selectedMood = selectedMood === button.dataset.mood ? '' : button.dataset.mood;
+  document.querySelectorAll('.mood-btn').forEach(item => item.classList.toggle('active', item.dataset.mood === selectedMood));
+}));
 
-document.querySelectorAll('.mood-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    selectedMood = selectedMood === btn.dataset.mood ? '' : btn.dataset.mood;
-    document.querySelectorAll('.mood-btn').forEach(b => b.classList.toggle('active', b.dataset.mood === selectedMood));
-  });
-});
-
-document.getElementById('meal-photo-input').addEventListener('change', async e => {
-  const file = e.target.files[0];
+document.getElementById('meal-photo-input').addEventListener('change', async event => {
+  const file = event.target.files[0];
   if (!file) return;
   const note = document.getElementById('photo-preview-note');
-  note.textContent = 'Compressing photo...';
+  note.textContent = 'Making a tiny, lovely photo…';
   try {
-    const { dataUrl, base64 } = await compressImage(file, 600, 0.75);
-    pendingMealBase64 = base64;
-    note.textContent = 'Photo ready! Tap Save Today\'s Check-in to upload 📸';
-    const cached = JSON.parse(localStorage.getItem(LS_BOOTSTRAP) || '{}');
-    if (cached.me) {
-      document.getElementById(`polaroid-${cached.me}`).innerHTML = `<img src="${dataUrl}" alt="preview" />`;
+    pendingMeal = await compressImage(file, 1080, 0.8);
+    note.textContent = 'Photo ready. Save your check-in to add it to the page.';
+    const data = JSON.parse(localStorage.getItem(LS_BOOTSTRAP) || '{}');
+    if (data.me) {
+      const image = document.createElement('img');
+      image.src = pendingMeal.dataUrl;
+      image.alt = 'Meal photo preview';
+      document.getElementById(`polaroid-${data.me}`).replaceChildren(image);
     }
-  } catch (_) {
-    note.textContent = 'Could not read image.';
+  } catch (error) {
+    note.textContent = error.message;
   }
 });
 
-document.getElementById('save-checkin-btn').addEventListener('click', async () => {
-  const btn = document.getElementById('save-checkin-btn');
-  const statusEl = document.getElementById('checkin-status');
-  btn.disabled = true;
-  statusEl.textContent = pendingMealBase64 ? 'Uploading photo & saving...' : 'Saving...';
-
+document.getElementById('save-checkin-btn').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const status = document.getElementById('checkin-status');
+  button.disabled = true;
+  status.textContent = pendingMeal ? 'Saving your check-in and photo…' : 'Saving your check-in…';
   try {
-    const res = await apiPost({
-      action: 'saveCheckin',
-      localDate: getLocalDateString(),
-      stepsDone: habits.steps,
-      workoutDone: habits.workout,
-      dietDone: habits.diet,
-      waterDone: habits.water,
-      moodEmoji: selectedMood,
-      highlightNote: document.getElementById('chk-highlight').value.trim(),
-      weight: document.getElementById('chk-weight').value,
-      mealPhotoBase64: pendingMealBase64 || ''
+    await apiPost({
+      action: 'saveCheckin', localDate: shanghaiDateString(), stepsDone: habits.steps,
+      workoutDone: habits.workout, dietDone: habits.diet, waterDone: habits.water,
+      moodEmoji: selectedMood, highlightNote: document.getElementById('chk-highlight').value.trim(),
+      weight: document.getElementById('chk-weight').value, mealPhotoBase64: pendingMeal ? pendingMeal.base64 : ''
     });
-
-    if (!res.ok) {
-      statusEl.textContent = `Failed: ${res.error}`;
-      return;
-    }
-
-    pendingMealBase64 = '';
+    pendingMeal = null;
+    document.getElementById('meal-photo-input').value = '';
     document.getElementById('photo-preview-note').textContent = '';
-    statusEl.textContent = 'Saved! 🍓';
+    status.textContent = 'Saved in our scrapbook 🍓';
     launchConfetti();
     await loadBootstrap();
-    setTimeout(() => { statusEl.textContent = ''; }, 2500);
-  } catch (_) {
-    statusEl.textContent = 'Network error while saving.';
+  } catch (error) {
+    status.textContent = `Couldn't save: ${error.message}`;
   } finally {
-    btn.disabled = false;
+    button.disabled = false;
   }
 });
 
-document.getElementById('save-poc-btn').addEventListener('click', async () => {
-  const val = document.getElementById('poc-start-input').value;
-  if (!val) return;
-  const btn = document.getElementById('save-poc-btn');
-  btn.textContent = '...';
-  await apiPost({ action: 'saveConfig', key: 'POC_Start_Date', value: val });
-  btn.textContent = 'Saved!';
-  await loadBootstrap();
-  setTimeout(() => { btn.textContent = 'Save'; }, 1500);
+document.getElementById('save-poc-btn').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const status = document.getElementById('settings-status');
+  button.disabled = true;
+  try {
+    await apiPost({ action: 'saveConfig', key: 'POC_Start_Date', value: document.getElementById('poc-start-input').value });
+    status.textContent = 'Start date saved for both of you.';
+    await loadBootstrap();
+  } catch (error) {
+    status.textContent = `Couldn't save: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
 });
 
-document.getElementById('refresh-btn').addEventListener('click', loadBootstrap);
-document.getElementById('theme-toggle-btn').addEventListener('click', () => {
-  const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  localStorage.setItem(LS_THEME, next);
-  applySavedTheme();
+document.getElementById('publish-post-btn').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const status = document.getElementById('feed-compose-status');
+  const file = document.getElementById('feed-photo').files[0];
+  if (!file) { status.textContent = 'Choose a photo first.'; return; }
+  button.disabled = true;
+  status.textContent = 'Compressing and saving your photo…';
+  try {
+    const images = await compressVariants(file);
+    await apiPost({
+      action: 'savePost', imageBase64: images.full.base64, thumbBase64: images.thumb.base64,
+      caption: document.getElementById('feed-caption').value.trim(),
+      isFitCheck: document.getElementById('fit-check-toggle').checked,
+      rating: document.getElementById('fit-rating').value
+    });
+    document.getElementById('feed-photo').value = '';
+    document.getElementById('feed-caption').value = '';
+    status.textContent = 'Moment added to your feed 🍓';
+    await loadFeed(true);
+  } catch (error) {
+    status.textContent = `Couldn't post: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById('fit-check-toggle').addEventListener('change', event => {
+  document.getElementById('rating-wrap').classList.toggle('hidden', !event.target.checked);
+});
+document.getElementById('feed-more-btn').addEventListener('click', () => loadFeed(false));
+
+document.getElementById('add-tag-btn').addEventListener('click', addCurrentTag);
+document.getElementById('tag-input').addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); addCurrentTag(); }
+});
+document.getElementById('save-pin-btn').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const status = document.getElementById('inspo-status');
+  const file = document.getElementById('inspo-photo').files[0];
+  if (!file) { status.textContent = 'Choose an inspiration photo first.'; return; }
+  button.disabled = true;
+  status.textContent = 'Saving your inspiration…';
+  try {
+    const images = await compressVariants(file);
+    await apiPost({
+      action: 'savePin', imageBase64: images.full.base64, thumbBase64: images.thumb.base64,
+      collection: document.getElementById('inspo-collection').value,
+      tags: currentTags, note: document.getElementById('inspo-note').value.trim(),
+      linkUrl: document.getElementById('inspo-link').value.trim()
+    });
+    document.getElementById('inspo-photo').value = '';
+    document.getElementById('inspo-note').value = '';
+    document.getElementById('inspo-link').value = '';
+    currentTags = [];
+    renderTagChips();
+    status.textContent = 'Pinned to your moodboard ✨';
+    await loadInspo();
+  } catch (error) {
+    status.textContent = `Couldn't save: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById('new-collection-btn').addEventListener('click', () => {
+  const form = document.createElement('form');
+  const input = document.createElement('input');
+  input.maxLength = 80;
+  input.required = true;
+  input.placeholder = 'Collection name';
+  const button = document.createElement('button');
+  button.type = 'submit';
+  button.className = 'btn-primary';
+  button.textContent = 'Create collection →';
+  form.append(input, button);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    button.disabled = true;
+    try {
+      await apiPost({ action: 'saveCollection', name: input.value.trim(), emoji: '🍓' });
+      document.getElementById('action-modal').classList.add('hidden');
+      await loadInspo();
+      document.getElementById('inspo-collection').value = input.value.trim();
+    } catch (error) {
+      button.disabled = false;
+      showActionMessage(error.message);
+    }
+  });
+  openModal('Make a new collection', form);
+  input.focus();
+});
+document.getElementById('inspo-collection').addEventListener('change', loadInspo);
+
+document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => setTab(button.dataset.tab)));
+document.getElementById('refresh-btn').addEventListener('click', async () => {
+  await loadBootstrap();
+  if (activeTab === 'feed') await loadFeed(true);
+  if (activeTab === 'talk') await loadDeepTalk();
+  if (activeTab === 'inspo') await loadInspo();
 });
 document.getElementById('settings-btn').addEventListener('click', () => document.getElementById('settings-modal').classList.remove('hidden'));
 document.getElementById('close-settings-btn').addEventListener('click', () => document.getElementById('settings-modal').classList.add('hidden'));
-
-document.querySelectorAll('.swatch').forEach(s => {
-  s.addEventListener('click', () => { localStorage.setItem(LS_ACCENT, s.dataset.color); applySavedTheme(); });
+document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+  localStorage.setItem(LS_THEME, document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  applySavedTheme();
 });
-document.getElementById('custom-color-picker').addEventListener('input', e => {
-  localStorage.setItem(LS_ACCENT, e.target.value); applySavedTheme();
+document.querySelectorAll('.swatch').forEach(button => button.addEventListener('click', () => {
+  localStorage.setItem(LS_ACCENT, button.dataset.color);
+  applySavedTheme();
+}));
+document.getElementById('custom-color-picker').addEventListener('input', event => {
+  localStorage.setItem(LS_ACCENT, event.target.value);
+  applySavedTheme();
 });
 document.getElementById('logout-btn').addEventListener('click', () => {
   localStorage.removeItem(LS_TOKEN);
   document.getElementById('settings-modal').classList.add('hidden');
   showGate();
 });
+document.getElementById('close-action-btn').addEventListener('click', () => document.getElementById('action-modal').classList.add('hidden'));
+document.querySelectorAll('.modal-backdrop').forEach(modal => modal.addEventListener('click', event => {
+  if (event.target === modal) modal.classList.add('hidden');
+}));
 
 applySavedTheme();
-if (localStorage.getItem(LS_TOKEN)) { showApp(); loadBootstrap(); } else { showGate(); }
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline shell could not be installed.', error));
+}
+if (localStorage.getItem(LS_TOKEN)) {
+  showApp();
+  loadBootstrap();
+} else showGate();
