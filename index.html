@@ -76,7 +76,11 @@
             <div class="polaroid tilt-left"><div id="polaroid-El" class="polaroid-frame">A little yum?</div><p class="polaroid-caption">El ✿</p></div>
             <div class="polaroid tilt-right"><div id="polaroid-JT" class="polaroid-frame">A little yum?</div><p class="polaroid-caption">JT ✿</p></div>
           </div>
-          <label class="upload-label">＋ Add today's meal photo<input type="file" id="meal-photo-input" accept="image/*" class="sr-only"></label>
+          <div class="file-picker">
+            <input type="file" id="meal-photo-input" accept="image/*" class="sr-only">
+            <label class="file-picker-button" for="meal-photo-input"><span>📷</span> Choose meal photo <span class="file-picker-arrow">→</span></label>
+            <span id="meal-photo-name" class="file-name">No photo chosen</span>
+          </div>
           <p id="photo-preview-note" class="helper-text"></p>
         </section>
 
@@ -127,7 +131,12 @@
         <article class="paper-card hero-card"><p class="eyebrow">LITTLE MOMENTS, KEPT</p><h2>Our private <em>feed</em></h2><p class="muted">Outfits, snacks, sunshine, anything worth remembering.</p></article>
         <section class="paper-card section-card">
           <div class="folder-tab">Add to our scrapbook</div>
-          <label class="field-label" for="feed-photo">Photo</label><input id="feed-photo" type="file" accept="image/*">
+          <span class="field-label">Photo</span>
+          <div class="file-picker">
+            <input id="feed-photo" type="file" accept="image/*" class="sr-only">
+            <label class="file-picker-button" for="feed-photo"><span>📷</span> Choose a photo <span class="file-picker-arrow">→</span></label>
+            <span id="feed-photo-name" class="file-name">No photo chosen</span>
+          </div>
           <label class="field-label" for="feed-caption">Caption</label><textarea id="feed-caption" maxlength="500" placeholder="A note for this moment…"></textarea>
           <label class="checkline"><input id="fit-check-toggle" type="checkbox"> OOTD fit check</label>
           <label id="rating-wrap" class="field-label hidden" for="fit-rating">My rating (1–10)<input id="fit-rating" type="number" min="1" max="10" value="10"></label>
@@ -142,7 +151,12 @@
         <article class="paper-card hero-card"><p class="eyebrow">DREAM IT, SAVE IT</p><h2>Our mood <em>board</em></h2><p class="muted">Little ideas for outfits, adventures and things we love.</p></article>
         <section class="paper-card section-card">
           <div class="folder-tab">Add a little inspiration</div>
-          <input id="inspo-photo" type="file" accept="image/*" aria-label="Inspiration photo">
+          <span class="field-label">Inspiration photo</span>
+          <div class="file-picker">
+            <input id="inspo-photo" type="file" accept="image/*" class="sr-only">
+            <label class="file-picker-button" for="inspo-photo"><span>🧷</span> Choose a photo <span class="file-picker-arrow">→</span></label>
+            <span id="inspo-photo-name" class="file-name">No photo chosen</span>
+          </div>
           <div class="inline-fields"><select id="inspo-collection" aria-label="Collection"></select><button id="new-collection-btn" class="btn-secondary">＋ New</button></div>
           <label class="field-label" for="inspo-note">Note</label><input id="inspo-note" type="text" maxlength="300" placeholder="Why we love it…">
           <label class="field-label" for="inspo-link">Link (optional)</label><input id="inspo-link" type="url" placeholder="https://…">

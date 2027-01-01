@@ -119,6 +119,15 @@ async function compressVariants(file) {
   return { full, thumb };
 }
 
+function updateFileName(inputId, labelId) {
+  const input = document.getElementById(inputId);
+  const label = document.getElementById(labelId);
+  const file = input.files[0];
+  label.textContent = file ? file.name : 'No photo chosen';
+  label.title = file ? file.name : '';
+  label.classList.toggle('has-file', !!file);
+}
+
 function launchConfetti() {
   ['🍓', '✨', '💖', '🌸'].forEach((emoji, index) => {
     for (let count = 0; count < 4; count += 1) {
@@ -627,6 +636,14 @@ document.querySelectorAll('.mood-btn').forEach(button => button.addEventListener
   document.querySelectorAll('.mood-btn').forEach(item => item.classList.toggle('active', item.dataset.mood === selectedMood));
 }));
 
+[
+  ['meal-photo-input', 'meal-photo-name'],
+  ['feed-photo', 'feed-photo-name'],
+  ['inspo-photo', 'inspo-photo-name']
+].forEach(([inputId, labelId]) => {
+  document.getElementById(inputId).addEventListener('change', () => updateFileName(inputId, labelId));
+});
+
 document.getElementById('meal-photo-input').addEventListener('change', async event => {
   const file = event.target.files[0];
   if (!file) return;
@@ -661,6 +678,7 @@ document.getElementById('save-checkin-btn').addEventListener('click', async even
     });
     pendingMeal = null;
     document.getElementById('meal-photo-input').value = '';
+    updateFileName('meal-photo-input', 'meal-photo-name');
     document.getElementById('photo-preview-note').textContent = '';
     status.textContent = 'Saved in our scrapbook 🍓';
     launchConfetti();
@@ -703,6 +721,7 @@ document.getElementById('publish-post-btn').addEventListener('click', async even
       rating: document.getElementById('fit-rating').value
     });
     document.getElementById('feed-photo').value = '';
+    updateFileName('feed-photo', 'feed-photo-name');
     document.getElementById('feed-caption').value = '';
     status.textContent = 'Moment added to your feed 🍓';
     await loadFeed(true);
@@ -738,6 +757,7 @@ document.getElementById('save-pin-btn').addEventListener('click', async event =>
       linkUrl: document.getElementById('inspo-link').value.trim()
     });
     document.getElementById('inspo-photo').value = '';
+    updateFileName('inspo-photo', 'inspo-photo-name');
     document.getElementById('inspo-note').value = '';
     document.getElementById('inspo-link').value = '';
     currentTags = [];

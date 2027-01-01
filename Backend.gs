@@ -365,12 +365,16 @@ function generateQuestion_(recentQuestions) {
   const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (!apiKey) throw new Error('GEMINI_API_KEY_NOT_CONFIGURED');
   const prompt = 'Write one warm, specific, open-ended daily question for a romantic couple to answer in 1-3 minutes. Avoid repeating these recent questions: ' + JSON.stringify(recentQuestions) + '. Return only the question.';
-  const response = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(apiKey), {
+  const response = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=' + encodeURIComponent(apiKey), {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    payload: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.8, maxOutputTokens: 120 } })
+    payload: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 120 } })
   });
-  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) throw new Error('GEMINI_REQUEST_FAILED_' + response.getResponseCode());
-  const body = JSON.parse(response.getContentText());
+  const responseCode = response.getResponseCode();
+  const responseBody = response.getContentText();
+  if (responseCode < 200 || responseCode >= 300) {
+    throw new Error('GEMINI_REQUEST_FAILED_' + responseCode + ': ' + responseBody.slice(0, 500));
+  }
+  const body = JSON.parse(responseBody);
   const text = body.candidates && body.candidates[0] && body.candidates[0].content.parts[0].text;
   if (!text) throw new Error('GEMINI_EMPTY_RESPONSE');
   return cleanText_(text, 300);
