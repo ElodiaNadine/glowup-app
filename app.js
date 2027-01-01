@@ -194,6 +194,24 @@ function migrateCachedProfiles(data) {
   return data;
 }
 
+function cacheSavedCheckin(checkin) {
+  const cached = localStorage.getItem(LS_BOOTSTRAP);
+  if (!cached) return;
+  let data;
+  try {
+    data = migrateCachedProfiles(JSON.parse(cached));
+  } catch (error) {
+    console.warn('Could not update the saved check-in cache.', error);
+    return;
+  }
+  if (!Array.isArray(data.checkins)) data.checkins = [];
+  const index = data.checkins.findIndex(entry => entry.localDate === checkin.localDate && entry.author === checkin.author);
+  if (index < 0) data.checkins.push(checkin);
+  else data.checkins[index] = checkin;
+  localStorage.setItem(LS_BOOTSTRAP, JSON.stringify(data));
+  renderHome(data);
+}
+
 function renderHome(data) {
   const today = data.today || shanghaiDateString();
   document.getElementById('hero-day').innerHTML = `Day ${Number(data.pocDay) || 1} of our <em>glow-up</em>`;
@@ -234,8 +252,6 @@ function renderHome(data) {
 function renderHeatmap(checkins) {
   const byDate = new Map();
   checkins.forEach(entry => {
-    const didAnything = entry.stepsDone || entry.workoutDone || entry.dietDone || entry.waterDone || entry.moodEmoji || entry.mealPhotoId;
-    if (!didAnything) return;
     if (!byDate.has(entry.localDate)) byDate.set(entry.localDate, new Set());
     byDate.get(entry.localDate).add(entry.author);
   });
@@ -670,12 +686,13 @@ document.getElementById('save-checkin-btn').addEventListener('click', async even
   button.disabled = true;
   status.textContent = pendingMeal ? 'Saving your check-in and photo…' : 'Saving your check-in…';
   try {
-    await apiPost({
+    const result = await apiPost({
       action: 'saveCheckin', localDate: shanghaiDateString(), stepsDone: habits.steps,
       workoutDone: habits.workout, dietDone: habits.diet, waterDone: habits.water,
       moodEmoji: selectedMood, highlightNote: document.getElementById('chk-highlight').value.trim(),
       weight: document.getElementById('chk-weight').value, mealPhotoBase64: pendingMeal ? pendingMeal.base64 : ''
     });
+    if (result.checkin) cacheSavedCheckin(result.checkin);
     pendingMeal = null;
     document.getElementById('meal-photo-input').value = '';
     updateFileName('meal-photo-input', 'meal-photo-name');

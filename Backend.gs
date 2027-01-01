@@ -130,14 +130,16 @@ function getBootstrap_(identity) {
   const pocDay = Math.max(1, Math.floor((current.getTime() - start.getTime()) / 86400000) + 1);
   const checkins = activeRows_('Daily_Checkin').filter(function (row) {
     return String(row.Local_Date_Text) >= shiftLocalDate_(today, -27);
-  }).map(function (row) {
-    return {
-      localDate: String(row.Local_Date_Text), author: row.Author, stepsDone: bool_(row.Steps_Done),
-      workoutDone: bool_(row.Workout_Done), dietDone: bool_(row.Diet_Done), waterDone: bool_(row.Water_Done),
-      moodEmoji: row.Mood_Emoji, weight: row.Weight_Optional, mealPhotoId: row.Meal_Photo_ID, highlightNote: row.Highlight_Note
-    };
-  });
+  }).map(checkinToClient_);
   return { me: identity.profile, today: today, pocDay: pocDay, pocStartDate: startDate, checkins: checkins };
+}
+
+function checkinToClient_(row) {
+  return {
+    localDate: String(row.Local_Date_Text), author: row.Author, stepsDone: bool_(row.Steps_Done),
+    workoutDone: bool_(row.Workout_Done), dietDone: bool_(row.Diet_Done), waterDone: bool_(row.Water_Done),
+    moodEmoji: row.Mood_Emoji, weight: row.Weight_Optional, mealPhotoId: row.Meal_Photo_ID, highlightNote: row.Highlight_Note
+  };
 }
 
 function saveCheckin_(p, identity) {
@@ -160,7 +162,7 @@ function saveCheckin_(p, identity) {
     const headers = TAB_SCHEMAS.Daily_Checkin;
     sheet.getRange(existing + 2, 1, 1, headers.length).setValues([headers.map(function (h) { return record[h] === undefined ? '' : record[h]; })]);
   } else appendRecord_('Daily_Checkin', record);
-  return { checkinId: record.Checkin_ID };
+  return { checkinId: record.Checkin_ID, checkin: checkinToClient_(record) };
 }
 
 function saveConfig_(p) {
@@ -365,9 +367,12 @@ function generateQuestion_(recentQuestions) {
   const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (!apiKey) throw new Error('GEMINI_API_KEY_NOT_CONFIGURED');
   const prompt = 'Write one warm, specific, open-ended daily question for a romantic couple to answer in 1-3 minutes. Avoid repeating these recent questions: ' + JSON.stringify(recentQuestions) + '. Return only the question.';
-  const response = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=' + encodeURIComponent(apiKey), {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    payload: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 120 } })
+  const response = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': apiKey }, muteHttpExceptions: true,
+    payload: JSON.stringify({
+      model: 'gemini-helium', input: prompt, store: false,
+      generation_config: { max_output_tokens: 120, thinking_level: 'minimal' }
+    })
   });
   const responseCode = response.getResponseCode();
   const responseBody = response.getContentText();
@@ -375,7 +380,13 @@ function generateQuestion_(recentQuestions) {
     throw new Error('GEMINI_REQUEST_FAILED_' + responseCode + ': ' + responseBody.slice(0, 500));
   }
   const body = JSON.parse(responseBody);
-  const text = body.candidates && body.candidates[0] && body.candidates[0].content.parts[0].text;
+  const text = body.output_text || (body.steps || [])
+    .filter(function (step) { return step.type === 'model_output'; })
+    .reduce(function (parts, step) {
+      return parts.concat((step.content || [])
+        .filter(function (item) { return item.type === 'text'; })
+        .map(function (item) { return item.text || ''; }));
+    }, []).join('\n').trim();
   if (!text) throw new Error('GEMINI_EMPTY_RESPONSE');
   return cleanText_(text, 300);
 }
