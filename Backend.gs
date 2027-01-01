@@ -8,6 +8,7 @@ function doGet(e) {
       case 'getBootstrap': data = getBootstrap_(identity); break;
       case 'getCheckinHistory': data = getCheckinHistory_(params); break;
       case 'getMedia': data = getMedia_(params.fileId, identity); break;
+      case 'getMediaBatch': data = getMediaBatch_(params, identity); break;
       case 'getFeed': data = getFeed_(params); break;
       case 'getInspo': data = getInspo_(params); break;
       case 'getDeepTalk': data = getDeepTalk_(identity); break;
@@ -235,6 +236,20 @@ function getMedia_(fileId, identity) {
   return { dataUrl: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
 }
 
+function getMediaBatch_(params, identity) {
+  const fileIds = Array.from(new Set(String(params.fileIds || '').split(',').filter(Boolean)));
+  if (fileIds.length > 20) throw new Error('TOO_MANY_MEDIA_FILES');
+  return {
+    items: fileIds.map(function (fileId) {
+      try {
+        return { fileId: fileId, dataUrl: getMedia_(fileId, identity).dataUrl };
+      } catch (error) {
+        return { fileId: fileId, error: error.message || 'MEDIA_NOT_FOUND' };
+      }
+    })
+  };
+}
+
 function fileIsInFolderTree_(file, rootFolderId) {
   const folders = [];
   const parents = file.getParents();
@@ -285,8 +300,9 @@ function savePost_(p, identity) {
 
 function getFeed_(params) {
   const page = Math.max(0, Math.floor(Number(params.page) || 0));
+  const pageSize = 10;
   const posts = activeRows_('Feed_Posts').sort(function (a, b) { return String(b.Timestamp_UTC).localeCompare(String(a.Timestamp_UTC)); });
-  const selected = posts.slice(page * 20, page * 20 + 20);
+  const selected = posts.slice(page * pageSize, page * pageSize + pageSize);
   const ids = selected.map(function (post) { return post.Post_ID; });
   const reactions = activeRows_('Reactions').filter(function (r) { return ids.indexOf(r.Post_ID) >= 0; });
   const comments = activeRows_('Comments').filter(function (c) { return c.Target_Type === 'post' && ids.indexOf(c.Target_ID) >= 0; });
@@ -295,7 +311,7 @@ function getFeed_(params) {
       fullImageId: p.Full_Image_ID, caption: p.Caption, fitCheck: bool_(p.Is_FitCheck), rating: p.Rating,
       reactions: reactions.filter(function (r) { return r.Post_ID === p.Post_ID; }).map(function (r) { return { author: r.Author, emoji: r.Emoji }; }),
       comments: comments.filter(function (c) { return c.Target_ID === p.Post_ID; }).map(function (c) { return { author: c.Author, text: c.Text, timestamp: c.Timestamp_UTC }; }) };
-  }), hasMore: posts.length > (page + 1) * 20 };
+  }), hasMore: posts.length > (page + 1) * pageSize };
 }
 
 function addReaction_(p, identity) {
@@ -346,12 +362,15 @@ function savePin_(p, identity) {
 function getInspo_(params) {
   const collection = String(params.collection || '');
   const tag = String(params.tag || '').toLowerCase();
+  const page = Math.max(0, Math.floor(Number(params.page) || 0));
+  const pageSize = 20;
   const pins = activeRows_('Inspo_Board').filter(function (pin) {
     const tags = String(pin.Tags_CSV || '').split(',').map(function (value) { return value.toLowerCase(); });
     return (!collection || pin.Collection_Name === collection) && (!tag || tags.indexOf(tag) >= 0);
   }).sort(function (a, b) { return String(b.Timestamp_UTC).localeCompare(String(a.Timestamp_UTC)); });
   return {
-    pins: pins.slice(0, 60).map(function (p) { return { id: p.Pin_ID, author: p.Author, timestamp: p.Timestamp_UTC, collection: p.Collection_Name, tags: String(p.Tags_CSV || '').split(',').filter(Boolean), imageId: p.Thumb_ID || p.Full_Image_ID, note: p.Note, linkUrl: p.Link_URL }; }),
+    pins: pins.slice(page * pageSize, (page + 1) * pageSize).map(function (p) { return { id: p.Pin_ID, author: p.Author, timestamp: p.Timestamp_UTC, collection: p.Collection_Name, tags: String(p.Tags_CSV || '').split(',').filter(Boolean), imageId: p.Thumb_ID || p.Full_Image_ID, note: p.Note, linkUrl: p.Link_URL }; }),
+    hasMore: pins.length > (page + 1) * pageSize,
     collections: activeRows_('Collections').map(function (c) { return { name: c.Name, emoji: c.Emoji }; }),
     tags: getRows_(getSheet_('Tags')).sort(function (a, b) { return Number(b.Usage_Count) - Number(a.Usage_Count); }).slice(0, 100).map(function (t) { return t.Tag_Name; })
   };
@@ -415,7 +434,18 @@ function ensureDailyPrompt_() {
     rows = activeRows_('Deep_Talk');
     existing = findPrompt(rows);
     if (existing) return existing;
-    const question = generateQuestion_(rows.filter(function (row) { return row.Author === 'System'; }).slice(-30).map(function (row) { return row.Question; }));
+    const previousQuestions = rows.filter(function (row) { return row.Author === 'System'; }).map(function (row) { return row.Question; });
+    let question = '';
+    try {
+      question = generateQuestion_(previousQuestions.slice(-30));
+    } catch (error) {
+      console.error('Daily question generation failed; using a fresh fallback question: ' + error.message);
+    }
+    const previousQuestionKeys = {};
+    previousQuestions.forEach(function (value) { previousQuestionKeys[normalizeQuestion_(value)] = true; });
+    if (!question || previousQuestionKeys[normalizeQuestion_(question)]) {
+      question = fallbackQuestion_(today, previousQuestionKeys);
+    }
     const record = { Row_ID: Utilities.getUuid(), Couple_Date_Text: today, Prompt_Created_UTC: new Date().toISOString(),
       Question_ID: Utilities.getUuid(), Question: question, Author: 'System', Content_Or_AudioID: '', Transcript_Cache: '', Translation_Cache: '', Timestamp_UTC: new Date().toISOString() };
     appendRecord_('Deep_Talk', record);
@@ -423,6 +453,32 @@ function ensureDailyPrompt_() {
   } finally {
     if (lock.hasLock()) lock.releaseLock();
   }
+}
+
+function normalizeQuestion_(value) {
+  return String(value || '').toLowerCase().replace(/[.,!?;:'"()\-–—]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function fallbackQuestion_(today, previousQuestionKeys) {
+  const questions = [
+    'What small thing do I do that helps you feel cared for?',
+    'Which ordinary moment from this week would you like to keep?',
+    'What is something new you would enjoy trying together?',
+    'When did you feel most like a team recently?',
+    'What place would you love to revisit with me, and why?',
+    'What is one little ritual you would like us to start?',
+    'What quality in me have you appreciated lately?',
+    'What would make an ordinary day together feel special?',
+    'What is something you would like us to learn from each other?',
+    'Which song, meal, or place reminds you of a happy moment with us?',
+    'What kind of support feels best when you have had a long day?',
+    'What is one hope you have for the next season of our life together?'
+  ];
+  for (let offset = 0; offset < questions.length; offset += 1) {
+    const index = (offset + Number(today.replace(/-/g, ''))) % questions.length;
+    if (!previousQuestionKeys[normalizeQuestion_(questions[index])]) return questions[index];
+  }
+  return 'On ' + today + ', what small moment from today would you like us to remember?';
 }
 
 function generateQuestion_(recentQuestions) {

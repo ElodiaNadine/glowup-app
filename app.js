@@ -12,15 +12,25 @@ let pendingMeal = null;
 let activeTab = 'home';
 let currentFeedPage = 0;
 let feedHasMore = false;
+let feedBusy = false;
+let feedRequestId = 0;
 let selectedCollection = '';
 let selectedTag = '';
 let currentTags = [];
+let inspoPage = 0;
+let inspoHasMore = false;
+let inspoBusy = false;
+let inspoRequestId = 0;
 let deepTalkCountdownTimer = null;
+let deepTalkRequestId = 0;
 let checkinHistoryPage = 0;
 let checkinHistoryLoaded = false;
 let checkinHistoryLoading = false;
 const mediaCache = new Map();
+const mediaRequests = new Map();
 const deferredMediaLoads = new WeakMap();
+const queuedMediaLoads = new Map();
+let mediaFlushTimer = null;
 const mediaObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
   entries.forEach(entry => {
     if (!entry.target.isConnected) {
@@ -34,7 +44,7 @@ const mediaObserver = typeof IntersectionObserver === 'function' ? new Intersect
     deferredMediaLoads.delete(entry.target);
     if (load) load();
   });
-}, { rootMargin: '240px 0px' }) : null;
+}, { rootMargin: '480px 0px' }) : null;
 
 function getDeviceId() {
   let id = localStorage.getItem(LS_DEVICE_ID);
@@ -161,31 +171,103 @@ function launchConfetti() {
   });
 }
 
+function createLoadingIndicator(message, compact) {
+  const wrapper = document.createElement('div');
+  wrapper.className = `loading-indicator${compact ? ' compact' : ''}`;
+  wrapper.setAttribute('role', 'status');
+  const spinner = document.createElement('span');
+  spinner.className = 'loading-spinner';
+  spinner.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.textContent = message;
+  wrapper.append(spinner, label);
+  return wrapper;
+}
+
+function showLoading(target, message, compact) {
+  target.replaceChildren(createLoadingIndicator(message, compact));
+}
+
+function setButtonBusy(button, busy) {
+  button.disabled = busy;
+  button.classList.toggle('is-loading', busy);
+}
+
+function prepareMediaRequests(fileIds) {
+  const ids = Array.from(new Set(fileIds.filter(Boolean)));
+  const pending = ids.filter(id => !mediaCache.has(id) && !mediaRequests.has(id));
+  if (!pending.length) return;
+  const batchRequest = apiGet('getMediaBatch', { fileIds: pending.join(',') });
+  pending.forEach(fileId => {
+    const request = batchRequest.then(result => {
+      const item = result.items.find(entry => entry.fileId === fileId);
+      if (!item || !item.dataUrl) throw new Error(item?.error || 'MEDIA_NOT_FOUND');
+      mediaCache.set(fileId, item.dataUrl);
+      return item.dataUrl;
+    });
+    mediaRequests.set(fileId, request);
+    request.then(
+      () => { if (mediaRequests.get(fileId) === request) mediaRequests.delete(fileId); },
+      () => { if (mediaRequests.get(fileId) === request) mediaRequests.delete(fileId); }
+    );
+  });
+}
+
+function fetchMediaData(fileId) {
+  if (mediaCache.has(fileId)) return Promise.resolve(mediaCache.get(fileId));
+  prepareMediaRequests([fileId]);
+  return mediaRequests.get(fileId);
+}
+
+function queueMediaLoad(target, fileId, alt, className) {
+  queuedMediaLoads.set(target, { fileId, alt, className });
+  if (mediaFlushTimer !== null) return;
+  mediaFlushTimer = window.setTimeout(flushMediaLoads, 0);
+}
+
+async function flushMediaLoads() {
+  mediaFlushTimer = null;
+  const entries = Array.from(queuedMediaLoads.entries()).filter(([target]) => target.isConnected);
+  queuedMediaLoads.clear();
+  if (!entries.length) return;
+  prepareMediaRequests(entries.map(([, item]) => item.fileId));
+  await Promise.all(entries.map(async ([target, item]) => {
+    try {
+      const dataUrl = await fetchMediaData(item.fileId);
+      if (!target.isConnected) return;
+      target.replaceChildren(createImageElement(dataUrl, item.alt, item.className));
+      target.classList.remove('is-loading');
+    } catch (error) {
+      if (!target.isConnected) return;
+      target.classList.remove('is-loading');
+      target.textContent = 'Photo unavailable';
+      target.setAttribute('aria-label', `Photo unavailable: ${error.message}`);
+    }
+  }));
+}
+
 async function loadMediaInto(frame, fileId, alt) {
   if (!fileId) {
     frame.textContent = 'A little yum?';
     return;
   }
+  showLoading(frame, 'Fetching photo…', true);
+  frame.classList.add('is-loading');
   try {
-    let dataUrl = mediaCache.get(fileId);
-    if (!dataUrl) {
-      const result = await apiGet('getMedia', { fileId });
-      dataUrl = result.dataUrl;
-      mediaCache.set(fileId, dataUrl);
-    }
-    const image = document.createElement('img');
-    image.src = dataUrl;
-    image.alt = alt;
+    const dataUrl = await fetchMediaData(fileId);
+    const image = createImageElement(dataUrl, alt);
     frame.replaceChildren(image);
   } catch (error) {
     frame.textContent = error.message === 'UNAUTHORIZED' ? 'Unlock to view' : 'Photo unavailable';
+  } finally {
+    frame.classList.remove('is-loading');
   }
 }
 
 function loadMediaWhenVisible(target, fileId, alt, className) {
-  const load = () => apiGet('getMedia', { fileId })
-    .then(result => target.replaceChildren(createImageElement(result.dataUrl, alt, className)))
-    .catch(() => { target.textContent = 'Photo unavailable'; });
+  const load = () => queueMediaLoad(target, fileId, alt, className);
+  target.classList.add('is-loading');
+  showLoading(target, 'Photo ready when you are…', true);
   if (!mediaObserver) {
     load();
     return;
@@ -203,6 +285,7 @@ async function loadBootstrap() {
       renderHome(saved);
     } catch (error) { console.warn('Ignoring invalid saved scrapbook cache.', error); }
   }
+  if (!cached) showLoading(document.getElementById('checkin-status'), 'Gathering your scrapbook…', true);
   try {
     const data = await apiGet('getBootstrap');
     localStorage.setItem(LS_BOOTSTRAP, JSON.stringify(data));
@@ -350,18 +433,19 @@ function renderCheckinHistoryDay(day) {
           photo.classList.toggle('hidden');
           return;
         }
-        button.disabled = true;
+        setButtonBusy(button, true);
         button.textContent = 'Opening photo…';
+        showLoading(photo, 'Opening this memory…', true);
+        photo.classList.remove('hidden');
         try {
-          const media = await apiGet('getMedia', { fileId: entry.mealPhotoId });
-          photo.replaceChildren(createImageElement(media.dataUrl, `${entry.author}'s meal on ${day.date}`, 'history-image'));
-          photo.classList.remove('hidden');
+          const dataUrl = await fetchMediaData(entry.mealPhotoId);
+          photo.replaceChildren(createImageElement(dataUrl, `${entry.author}'s meal on ${day.date}`, 'history-image'));
           loaded = true;
           button.textContent = 'Hide meal photo';
         } catch (error) {
           button.textContent = `Photo unavailable: ${error.message}`;
         } finally {
-          button.disabled = false;
+          setButtonBusy(button, false);
         }
       });
       record.append(button, photo);
@@ -382,8 +466,8 @@ async function loadCheckinHistory(reset) {
     list.replaceChildren();
   }
   checkinHistoryLoading = true;
-  more.disabled = true;
-  status.textContent = 'Opening the logbook…';
+  setButtonBusy(more, true);
+  showLoading(status, 'Turning back the pages…', true);
   try {
     const data = await apiGet('getCheckinHistory', { page: checkinHistoryPage });
     data.days.forEach(day => list.append(renderCheckinHistoryDay(day)));
@@ -396,7 +480,7 @@ async function loadCheckinHistory(reset) {
     checkinHistoryLoaded = false;
   } finally {
     checkinHistoryLoading = false;
-    more.disabled = false;
+    setButtonBusy(more, false);
   }
 }
 
@@ -457,30 +541,61 @@ function createImageElement(dataUrl, alt, className) {
   image.alt = alt;
   image.className = className;
   image.loading = 'lazy';
+  image.decoding = 'async';
+  image.fetchPriority = 'low';
   return image;
 }
 
 async function loadFeed(reset) {
+  if (!reset && feedBusy) return;
+  const requestId = reset ? ++feedRequestId : feedRequestId;
+  const target = document.getElementById(reset ? 'feed-list' : 'feed-archive-list');
+  const status = document.getElementById(reset ? 'feed-status' : 'feed-archive-status');
+  const more = document.getElementById('feed-more-btn');
   if (reset) {
     currentFeedPage = 0;
+    feedHasMore = false;
     document.getElementById('feed-list').replaceChildren();
+    document.getElementById('feed-archive-list').replaceChildren();
+    document.getElementById('feed-status').textContent = '';
+    document.getElementById('feed-archive-status').textContent = '';
+    more.classList.add('hidden');
+    showLoading(target, 'Gathering your recent moments…', true);
+  } else if (!currentFeedPage) {
+    status.textContent = 'Your recent moments are still opening…';
+    return;
+  } else if (!target.childElementCount) {
+    showLoading(target, 'Turning back the pages…', true);
   }
-  const more = document.getElementById('feed-more-btn');
-  more.disabled = true;
+  feedBusy = true;
+  setButtonBusy(more, true);
   try {
     const data = await apiGet('getFeed', { page: currentFeedPage });
+    if (requestId !== feedRequestId) return;
+    if (reset) target.replaceChildren();
     feedHasMore = data.hasMore;
-    more.classList.toggle('hidden', !feedHasMore);
-    data.posts.forEach(post => renderPost(post));
+    data.posts.forEach(post => renderPost(post, target));
     currentFeedPage += 1;
+    if (!data.posts.length && reset) status.textContent = 'No moments pinned yet. Add the first one above.';
+    else status.textContent = '';
+    more.classList.toggle('hidden', !feedHasMore);
   } catch (error) {
-    document.getElementById('feed-compose-status').textContent = `Couldn't load feed: ${error.message}`;
+    if (requestId !== feedRequestId) return;
+    target.replaceChildren();
+    status.textContent = `Couldn't load moments: ${error.message}`;
   } finally {
-    more.disabled = false;
+    if (requestId === feedRequestId) {
+      feedBusy = false;
+      setButtonBusy(more, false);
+    }
+  }
+  if (reset && requestId === feedRequestId && feedHasMore &&
+      document.getElementById('feed-archive-details').open) {
+    await loadFeed(false);
   }
 }
 
-function renderPost(post) {
+function renderPost(post, destination) {
   const card = document.createElement('article');
   card.className = 'feed-card paper-card';
   const header = document.createElement('div');
@@ -493,7 +608,7 @@ function renderPost(post) {
   card.append(header);
   const media = document.createElement('div');
   media.className = 'feed-media';
-  media.textContent = 'Photo loads as you scroll…';
+  media.textContent = '';
   card.append(media);
   loadMediaWhenVisible(media, post.imageId, `${post.author}'s scrapbook photo`, 'feed-image');
   if (post.caption) {
@@ -552,7 +667,7 @@ function renderPost(post) {
     });
     card.append(comments);
   }
-  document.getElementById('feed-list').append(card);
+  destination.append(card);
 }
 
 function currentProfile() {
@@ -586,13 +701,13 @@ function openCommentForm(postId) {
   form.append(input, submit);
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    submit.disabled = true;
+    setButtonBusy(submit, true);
     try {
       await apiPost({ action: 'addComment', targetType: 'post', targetId: postId, text: input.value });
       document.getElementById('action-modal').classList.add('hidden');
       await loadFeed(true);
     } catch (error) {
-      submit.disabled = false;
+      setButtonBusy(submit, false);
       showActionMessage(error.message);
     }
   });
@@ -613,13 +728,13 @@ function openEmojiReaction(postId) {
   form.append(input, button);
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    button.disabled = true;
+    setButtonBusy(button, true);
     try {
       await apiPost({ action: 'addReaction', postId, emoji: input.value.trim() });
       document.getElementById('action-modal').classList.add('hidden');
       await loadFeed(true);
     } catch (error) {
-      button.disabled = false;
+      setButtonBusy(button, false);
       showActionMessage(error.message);
     }
   });
@@ -628,10 +743,12 @@ function openEmojiReaction(postId) {
 }
 
 async function loadDeepTalk() {
+  const requestId = ++deepTalkRequestId;
   const container = document.getElementById('deep-talk-content');
-  container.textContent = "Opening today's page…";
+  showLoading(container, "Opening today's page…", false);
   try {
     const data = await apiGet('getDeepTalk');
+    if (requestId !== deepTalkRequestId) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data.coupleDate)) throw new Error('The daily question date is invalid. Refresh the Apps Script deployment.');
     startDeepTalkCountdown(data.coupleDate);
     const question = document.createElement('p');
@@ -689,36 +806,59 @@ async function loadDeepTalk() {
     form.append(label, answer, helper, button);
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      button.disabled = true;
+      setButtonBusy(button, true);
       try {
         await apiPost({ action: 'saveDeepTalkAnswer', questionId: data.questionId, answer: answer.value });
         await loadDeepTalk();
       } catch (error) {
-        button.disabled = false;
+        setButtonBusy(button, false);
         status.textContent = `Couldn't save your answer: ${error.message}`;
       }
     });
     container.append(form);
   } catch (error) {
-    container.innerHTML = `<p class="muted">${escapeHtml(error.message)}</p>`;
+    if (requestId !== deepTalkRequestId) return;
+    const message = document.createElement('p');
+    message.className = 'muted';
+    message.textContent = error.message;
+    container.replaceChildren(message);
   }
 }
 
-async function loadInspo() {
+async function loadInspo(reset = true) {
+  if (!reset && inspoBusy) return;
+  const requestId = reset ? ++inspoRequestId : inspoRequestId;
   const params = {};
   if (selectedCollection) params.collection = selectedCollection;
   if (selectedTag) params.tag = selectedTag;
   const grid = document.getElementById('inspo-grid');
+  const status = document.getElementById('inspo-load-status');
+  const more = document.getElementById('inspo-more-btn');
+  if (reset) {
+    inspoPage = 0;
+    inspoHasMore = false;
+    grid.replaceChildren();
+    status.textContent = '';
+    more.classList.add('hidden');
+    showLoading(grid, 'Gathering your little treasures…', true);
+  } else if (!inspoHasMore) {
+    return;
+  } else if (!grid.childElementCount) {
+    showLoading(grid, 'Turning the next page…', true);
+  }
+  params.page = inspoPage;
+  inspoBusy = true;
+  setButtonBusy(more, true);
   try {
     const data = await apiGet('getInspo', params);
+    if (requestId !== inspoRequestId) return;
     renderInspoControls(data);
-    grid.replaceChildren();
+    if (reset) grid.replaceChildren();
     data.pins.forEach(pin => {
       const figure = document.createElement('figure');
       figure.className = 'inspo-card';
       const image = document.createElement('div');
       image.className = 'inspo-media';
-      image.textContent = 'Photo loads as you scroll…';
       loadMediaWhenVisible(image, pin.imageId, pin.note || `${pin.collection} inspiration`, 'inspo-image');
       const caption = document.createElement('figcaption');
       if (pin.note) {
@@ -740,9 +880,25 @@ async function loadInspo() {
       figure.append(image, caption);
       grid.append(figure);
     });
-    if (!data.pins.length) grid.innerHTML = '<p class="muted">Nothing pinned here just yet.</p>';
+    inspoHasMore = data.hasMore;
+    inspoPage += 1;
+    status.textContent = '';
+    if (!data.pins.length && reset) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'Nothing pinned here just yet.';
+      grid.replaceChildren(empty);
+    }
+    more.classList.toggle('hidden', !inspoHasMore);
   } catch (error) {
-    grid.innerHTML = `<p class="muted">${escapeHtml(error.message)}</p>`;
+    if (requestId !== inspoRequestId) return;
+    if (reset) grid.replaceChildren();
+    status.textContent = `Couldn't open the moodboard: ${error.message}`;
+  } finally {
+    if (requestId === inspoRequestId) {
+      inspoBusy = false;
+      setButtonBusy(more, false);
+    }
   }
 }
 
@@ -811,7 +967,7 @@ async function unlock() {
   const passphrase = document.getElementById('passphrase-input').value;
   error.textContent = '';
   if (!passphrase) { error.textContent = 'Please enter your shared passphrase.'; return; }
-  button.disabled = true;
+  setButtonBusy(button, true);
   button.innerHTML = 'Opening our scrapbook…';
   try {
     const result = await apiPost({ action: 'unlock', passphrase, deviceId: getDeviceId(), profile: selectedProfile });
@@ -822,7 +978,7 @@ async function unlock() {
   } catch (failure) {
     error.textContent = failure.message;
   } finally {
-    button.disabled = false;
+    setButtonBusy(button, false);
     button.innerHTML = 'Unlock <span>→</span>';
   }
 }
@@ -870,7 +1026,7 @@ document.getElementById('meal-photo-input').addEventListener('change', async eve
 document.getElementById('save-checkin-btn').addEventListener('click', async event => {
   const button = event.currentTarget;
   const status = document.getElementById('checkin-status');
-  button.disabled = true;
+  setButtonBusy(button, true);
   status.textContent = pendingMeal ? 'Saving your check-in and photo…' : 'Saving your check-in…';
   try {
     const result = await apiPost({
@@ -891,14 +1047,14 @@ document.getElementById('save-checkin-btn').addEventListener('click', async even
   } catch (error) {
     status.textContent = `Couldn't save: ${error.message}`;
   } finally {
-    button.disabled = false;
+    setButtonBusy(button, false);
   }
 });
 
 document.getElementById('save-poc-btn').addEventListener('click', async event => {
   const button = event.currentTarget;
   const status = document.getElementById('settings-status');
-  button.disabled = true;
+  setButtonBusy(button, true);
   try {
     await apiPost({ action: 'saveConfig', key: 'POC_Start_Date', value: document.getElementById('poc-start-input').value });
     status.textContent = 'Start date saved for both of you.';
@@ -906,7 +1062,7 @@ document.getElementById('save-poc-btn').addEventListener('click', async event =>
   } catch (error) {
     status.textContent = `Couldn't save: ${error.message}`;
   } finally {
-    button.disabled = false;
+    setButtonBusy(button, false);
   }
 });
 
@@ -915,7 +1071,7 @@ document.getElementById('publish-post-btn').addEventListener('click', async even
   const status = document.getElementById('feed-compose-status');
   const file = document.getElementById('feed-photo').files[0];
   if (!file) { status.textContent = 'Choose a photo first.'; return; }
-  button.disabled = true;
+  setButtonBusy(button, true);
   status.textContent = 'Compressing and saving your photo…';
   try {
     const images = await compressVariants(file);
@@ -933,7 +1089,7 @@ document.getElementById('publish-post-btn').addEventListener('click', async even
   } catch (error) {
     status.textContent = `Couldn't post: ${error.message}`;
   } finally {
-    button.disabled = false;
+    setButtonBusy(button, false);
   }
 });
 
@@ -951,7 +1107,7 @@ document.getElementById('save-pin-btn').addEventListener('click', async event =>
   const status = document.getElementById('inspo-status');
   const file = document.getElementById('inspo-photo').files[0];
   if (!file) { status.textContent = 'Choose an inspiration photo first.'; return; }
-  button.disabled = true;
+  setButtonBusy(button, true);
   status.textContent = 'Saving your inspiration…';
   try {
     const images = await compressVariants(file);
@@ -972,7 +1128,7 @@ document.getElementById('save-pin-btn').addEventListener('click', async event =>
   } catch (error) {
     status.textContent = `Couldn't save: ${error.message}`;
   } finally {
-    button.disabled = false;
+    setButtonBusy(button, false);
   }
 });
 
@@ -989,27 +1145,31 @@ document.getElementById('new-collection-btn').addEventListener('click', () => {
   form.append(input, button);
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    button.disabled = true;
+    setButtonBusy(button, true);
     try {
       await apiPost({ action: 'saveCollection', name: input.value.trim(), emoji: '🍓' });
       document.getElementById('action-modal').classList.add('hidden');
       await loadInspo();
       document.getElementById('inspo-collection').value = input.value.trim();
     } catch (error) {
-      button.disabled = false;
+      setButtonBusy(button, false);
       showActionMessage(error.message);
     }
   });
   openModal('Make a new collection', form);
   input.focus();
 });
-document.getElementById('inspo-collection').addEventListener('change', loadInspo);
+document.getElementById('inspo-collection').addEventListener('change', () => loadInspo(true));
+document.getElementById('inspo-more-btn').addEventListener('click', () => loadInspo(false));
 
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => setTab(button.dataset.tab)));
 document.getElementById('checkin-history-details').addEventListener('toggle', event => {
   if (event.currentTarget.open && !checkinHistoryLoaded) loadCheckinHistory(true);
 });
 document.getElementById('checkin-history-more').addEventListener('click', () => loadCheckinHistory(false));
+document.getElementById('feed-archive-details').addEventListener('toggle', event => {
+  if (event.currentTarget.open && feedHasMore && currentFeedPage === 1) loadFeed(false);
+});
 document.getElementById('refresh-btn').addEventListener('click', async () => {
   await loadBootstrap();
   if (document.getElementById('checkin-history-details').open) await loadCheckinHistory(true);

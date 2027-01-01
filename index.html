@@ -106,7 +106,7 @@
           <label class="field-label" for="chk-weight">Weight, if you like (kg)</label>
           <input id="chk-weight" type="number" min="0" max="1000" step="0.1" placeholder="Optional">
           <button id="save-checkin-btn" class="btn-primary">Save today's check-in <span>→</span></button>
-          <p id="checkin-status" class="helper-text" role="status"></p>
+          <div id="checkin-status" class="helper-text" role="status"></div>
         </section>
 
         <section class="paper-card section-card">
@@ -120,8 +120,8 @@
           <h2 class="history-title">Our little <em>logbook</em></h2>
           <p class="history-intro">Tiny moments and check-ins, tucked away by day.</p>
           <details id="checkin-history-details" class="history-disclosure">
-            <summary>Browse our check-in pages</summary>
-            <p id="checkin-history-status" class="helper-text" role="status"></p>
+            <summary>Previous days · check-in archive</summary>
+            <div id="checkin-history-status" class="helper-text" role="status"></div>
             <div id="checkin-history-list" class="checkin-history-list"></div>
             <button id="checkin-history-more" class="btn-secondary hidden" type="button">Load older days</button>
           </details>
@@ -136,7 +136,7 @@
         <section class="paper-card section-card deep-talk-card">
           <div class="folder-tab">Today's deep talk</div>
           <p id="deep-talk-countdown" class="helper-text" aria-live="polite">Loading today's midnight countdown…</p>
-          <div id="deep-talk-content" class="deep-talk-content"><p class="muted">Opening today's page…</p></div>
+          <div id="deep-talk-content" class="deep-talk-content"></div>
         </section>
       </section>
 
@@ -156,8 +156,19 @@
           <button id="publish-post-btn" class="btn-primary">Pin this moment <span>→</span></button>
           <p id="feed-compose-status" class="helper-text" role="status"></p>
         </section>
-        <div id="feed-list" class="content-grid"></div>
-        <button id="feed-more-btn" class="btn-secondary hidden">Load older moments</button>
+        <section class="paper-card section-card">
+          <div class="folder-tab">Recent moments</div>
+          <div id="feed-list" class="content-grid"></div>
+          <div id="feed-status" class="helper-text" role="status"></div>
+        </section>
+        <section class="paper-card section-card">
+          <details id="feed-archive-details" class="history-disclosure">
+            <summary>Previous days · feed archive</summary>
+            <div id="feed-archive-list" class="content-grid"></div>
+            <div id="feed-archive-status" class="helper-text" role="status"></div>
+            <button id="feed-more-btn" class="btn-secondary hidden" type="button">Load older moments</button>
+          </details>
+        </section>
       </section>
 
       <section id="tab-inspo" class="tab-panel hidden" aria-labelledby="nav-inspo">
@@ -181,6 +192,8 @@
         <div id="collection-filters" class="filter-row"></div>
         <div id="tag-filters" class="filter-row tag-filter-row"></div>
         <div id="inspo-grid" class="inspo-grid"></div>
+        <div id="inspo-load-status" class="helper-text" role="status"></div>
+        <button id="inspo-more-btn" class="btn-secondary hidden" type="button">Find more treasures</button>
       </section>
     </main>
 
