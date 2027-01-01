@@ -1,4 +1,4 @@
-const API_URL = 'PASTE_YOUR_WEB_APP_URL_HERE';
+const API_URL = 'https://script.google.com/macros/s/AKfycbw1N13AF1lpxn-T_e2jKZiffkubJ8k7Cqse4E-m64jdEjb3-d5E3WThW8YVY09iBBKx/exec';
 const LS_TOKEN = 'glowup_token';
 const LS_DEVICE_ID = 'glowup_device_id';
 const LS_BOOTSTRAP = 'glowup_bootstrap_cache';
