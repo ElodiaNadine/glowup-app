@@ -17,6 +17,13 @@ const DEFAULT_COLLECTIONS = [
 ];
 const APP_TIME_ZONE = 'Asia/Shanghai';
 
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('NeoBerry Setup')
+    .addItem('Set private app secrets', 'setupSecrets')
+    .addToUi();
+}
+
 function setupDatabase() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   Object.keys(TAB_SCHEMAS).forEach(function (name) {
@@ -101,11 +108,17 @@ function migrateLegacyProfiles_() {
 function setupSecrets() {
   const ui = SpreadsheetApp.getUi();
   const passphrase = ui.prompt('Private passphrase', 'Enter the shared passphrase (at least 6 characters).', ui.ButtonSet.OK_CANCEL);
-  if (passphrase.getSelectedButton() !== ui.Button.OK) return 'Cancelled.';
+  if (passphrase.getSelectedButton() !== ui.Button.OK) {
+    ui.alert('Setup cancelled', 'No secrets were changed.', ui.ButtonSet.OK);
+    return 'Cancelled.';
+  }
   const secret = passphrase.getResponseText();
   if (secret.length < 6) throw new Error('Passphrase must be at least 6 characters.');
   const folder = ui.prompt('Private Drive folder ID', 'Paste the ID of the private Google Drive folder.', ui.ButtonSet.OK_CANCEL);
-  if (folder.getSelectedButton() !== ui.Button.OK) return 'Cancelled.';
+  if (folder.getSelectedButton() !== ui.Button.OK) {
+    ui.alert('Setup cancelled', 'No secrets were changed.', ui.ButtonSet.OK);
+    return 'Cancelled.';
+  }
   const folderId = folder.getResponseText().trim();
   if (!folderId) throw new Error('A private Drive folder ID is required.');
   const driveFolder = DriveApp.getFolderById(folderId);
@@ -113,8 +126,11 @@ function setupSecrets() {
   if (driveFolder.getSharingAccess() !== DriveApp.Access.PRIVATE) {
     throw new Error('The Drive folder must be private. Remove link or domain sharing before continuing.');
   }
-  const gemini = ui.prompt('Gemini API key', 'Paste the Gemini API key. Leave blank to configure it later.', ui.ButtonSet.OK_CANCEL);
-  if (gemini.getSelectedButton() !== ui.Button.OK) return 'Cancelled.';
+  const gemini = ui.prompt('Gemini API key', 'Paste the Gemini API key. Leave blank, then press OK to configure it later.', ui.ButtonSet.OK_CANCEL);
+  if (gemini.getSelectedButton() !== ui.Button.OK) {
+    ui.alert('Setup cancelled', 'No secrets were changed.', ui.ButtonSet.OK);
+    return 'Cancelled.';
+  }
 
   const salt = Utilities.getUuid() + Utilities.getUuid();
   const props = PropertiesService.getScriptProperties();
@@ -124,6 +140,10 @@ function setupSecrets() {
     DRIVE_FOLDER_ID: folderId,
     GEMINI_API_KEY: gemini.getResponseText().trim()
   }, true);
+  const required = ['PASSPHRASE_SALT', 'PASSPHRASE_HASH', 'DRIVE_FOLDER_ID'];
+  const missing = required.filter(function (key) { return !props.getProperty(key); });
+  if (missing.length) throw new Error('Script Properties were not saved: ' + missing.join(', '));
+  ui.alert('NeoBerry secrets saved', 'Passphrase hash and Drive folder are saved in this Apps Script project.', ui.ButtonSet.OK);
   return 'Secrets saved in Script Properties.';
 }
 
