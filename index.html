@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#E85D75" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>Strawberry Glow-Up</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./styles.css" />
@@ -15,9 +14,9 @@
   <!-- 1. PASSPHRASE GATE -->
   <section id="gate-screen" class="gate-screen">
     <div class="card gate-card">
-      <div style="font-size: 2.4rem;">🍓</div>
+      <div style="font-size: 2.6rem;">🍓</div>
       <h1>Our Glow-Up Space</h1>
-      <p class="muted">Select your profile & enter our passphrase</p>
+      <p class="muted">Pick your profile & enter our passphrase</p>
 
       <div class="profile-picker">
         <button type="button" class="profile-btn active" data-profile="Me">Me</button>
@@ -33,10 +32,7 @@
   <!-- 2. MAIN APP SHELL -->
   <div id="app-shell" class="hidden">
     <header class="topbar">
-      <div class="topbar-left">
-        <span>🍓 Glow-Up</span>
-        <span id="poc-pill" class="poc-pill">Day 1</span>
-      </div>
+      <div class="topbar-left"><span>🍓 Strawberry Glow-Up</span></div>
       <div class="topbar-right">
         <button id="refresh-btn" class="icon-btn" title="Refresh">↻</button>
         <button id="theme-toggle-btn" class="icon-btn" title="Light/Dark">🌙</button>
@@ -45,73 +41,88 @@
     </header>
 
     <main class="container">
-      <!-- TAB 1: HOME -->
-      <section id="tab-home" class="tab-view">
-        <div class="card">
-          <h2 class="section-title">
-            <span>Daily Check-in</span>
-            <span id="checkin-date-label" class="muted"></span>
-          </h2>
-
-          <div class="toggle-row">
-            <span>👟 Hit Step Goal</span>
-            <label class="switch"><input type="checkbox" id="chk-steps" /><span class="slider"></span></label>
+      <!-- HERO COUPLE STATUS CARD -->
+      <div class="card hero-card">
+        <div id="hero-day" class="hero-day">🍓 Day 1 of Glow-Up</div>
+        <div id="streak-badge" class="streak-badge hidden">✨ Both Checked In Today!</div>
+        <div class="couple-split">
+          <div class="partner-pill">
+            <div class="partner-name">Me</div>
+            <div id="status-mood-Me" class="partner-mood">🤍</div>
+            <div id="status-text-Me" class="partner-status">Not logged yet</div>
           </div>
-          <div class="toggle-row">
-            <span>💪 Worked Out</span>
-            <label class="switch"><input type="checkbox" id="chk-workout" /><span class="slider"></span></label>
-          </div>
-          <div class="toggle-row">
-            <span>🥗 Stayed on Track</span>
-            <label class="switch"><input type="checkbox" id="chk-diet" /><span class="slider"></span></label>
-          </div>
-
-          <p class="muted" style="margin: 12px 0 4px;">Mood / Energy</p>
-          <div class="mood-row" id="mood-row">
-            <button type="button" class="mood-btn" data-mood="⚡">⚡</button>
-            <button type="button" class="mood-btn" data-mood="😊">😊</button>
-            <button type="button" class="mood-btn" data-mood="😌">😌</button>
-            <button type="button" class="mood-btn" data-mood="😴">😴</button>
-            <button type="button" class="mood-btn" data-mood="🌧️">🌧️</button>
-          </div>
-
-          <input id="chk-weight" type="number" step="0.1" placeholder="Optional weight (kg)" />
-          <button id="save-checkin-btn" class="btn-primary">Save Today's Check-in</button>
-          <div id="checkin-status" class="muted" style="text-align:center; margin-top:8px;"></div>
-        </div>
-
-        <div class="card">
-          <h2 class="section-title">
-            <span>Couple Heatmap (Last 28 Days)</span>
-            <span id="profile-badge" class="poc-pill">Me</span>
-          </h2>
-          <div id="heatmap-grid" class="heatmap-grid"></div>
-          <div class="heat-legend">
-            <span><i class="dot" style="background:var(--heat-empty)"></i>None</span>
-            <span><i class="dot" style="background:var(--heat-one)"></i>1 of us</span>
-            <span><i class="dot" style="background:var(--heat-both)"></i>Both</span>
+          <div class="partner-pill">
+            <div class="partner-name">BF</div>
+            <div id="status-mood-BF" class="partner-mood">🤍</div>
+            <div id="status-text-BF" class="partner-status">Not logged yet</div>
           </div>
         </div>
-      </section>
+      </div>
 
-      <!-- PLACEHOLDER TABS (Steps 4 & 5) -->
-      <section id="tab-feed" class="tab-view hidden">
-        <div class="card"><h2>📸 Private Feed</h2><p class="muted">Coming in Step 5.</p></div>
-      </section>
-      <section id="tab-inspo" class="tab-view hidden">
-        <div class="card"><h2>📌 Inspo & Moodboard</h2><p class="muted">Coming in Step 6 (after 50-image benchmark).</p></div>
-      </section>
-      <section id="tab-deeptalk" class="tab-view hidden">
-        <div class="card"><h2>💬 Deep Talk</h2><p class="muted">Coming in Step 4.</p></div>
-      </section>
+      <!-- TODAY'S MEAL POLAROIDS -->
+      <div class="card">
+        <h2 class="section-title">
+          <span>Today's Snap / Meal 📸</span>
+          <span id="checkin-date-label" class="muted"></span>
+        </h2>
+        <div class="polaroid-row">
+          <div class="polaroid">
+            <div id="polaroid-Me" class="polaroid-frame">No pic yet</div>
+            <div class="polaroid-caption">Me</div>
+          </div>
+          <div class="polaroid">
+            <div id="polaroid-BF" class="polaroid-frame">No pic yet</div>
+            <div class="polaroid-caption">BF</div>
+          </div>
+        </div>
+        <label class="upload-label">
+          📷 Snap / Upload My Meal Pic
+          <input type="file" id="meal-photo-input" accept="image/*" class="hidden" />
+        </label>
+        <div id="photo-preview-note" class="muted" style="text-align:center; margin-bottom:6px;"></div>
+      </div>
+
+      <!-- FUN STICKER CHECK-IN -->
+      <div class="card">
+        <h2 class="section-title"><span>My Daily Stickers</span></h2>
+        <div class="sticker-grid">
+          <button type="button" class="sticker-tile" data-habit="steps"><span class="emoji">👟</span><span>Steps Goal</span></button>
+          <button type="button" class="sticker-tile" data-habit="workout"><span class="emoji">💪</span><span>Worked Out</span></button>
+          <button type="button" class="sticker-tile" data-habit="diet"><span class="emoji">🥗</span><span>Ate Well</span></button>
+          <button type="button" class="sticker-tile" data-habit="water"><span class="emoji">💧</span><span>Drank Water</span></button>
+        </div>
+
+        <p class="muted" style="margin: 4px 0;">Mood / Energy</p>
+        <div class="mood-row">
+          <button type="button" class="mood-btn" data-mood="⚡">⚡</button>
+          <button type="button" class="mood-btn" data-mood="😊">😊</button>
+          <button type="button" class="mood-btn" data-mood="😌">😌</button>
+          <button type="button" class="mood-btn" data-mood="😴">😴</button>
+          <button type="button" class="mood-btn" data-mood="🌧️">🌧️</button>
+        </div>
+
+        <input id="chk-highlight" type="text" maxlength="140" placeholder="Best thing I ate or small win today..." />
+        <input id="chk-weight" type="number" step="0.1" placeholder="Optional weight (kg)" />
+
+        <button id="save-checkin-btn" class="btn-primary">Save Today's Check-in 🍓</button>
+        <div id="checkin-status" class="muted" style="text-align:center; margin-top:8px;"></div>
+      </div>
+
+      <!-- COUPLE HEATMAP -->
+      <div class="card">
+        <h2 class="section-title"><span>Couple Heatmap (28 Days)</span></h2>
+        <div id="heatmap-grid" class="heatmap-grid"></div>
+        <div class="heat-legend">
+          <span><i class="dot" style="background:var(--heat-empty)"></i>None</span>
+          <span><i class="dot" style="background:var(--heat-one)"></i>1 of us</span>
+          <span><i class="dot" style="background:var(--heat-both)"></i>Both</span>
+        </div>
+      </div>
     </main>
 
-    <!-- BOTTOM NAV -->
+    <!-- BOTTOM NAV (More tabs unlock as we build them) -->
     <nav class="bottom-nav">
       <button class="nav-item active" data-tab="home"><span>🏠</span><span>Home</span></button>
-      <button class="nav-item" data-tab="feed"><span>📸</span><span>Feed</span></button>
-      <button class="nav-item" data-tab="inspo"><span>📌</span><span>Inspo</span></button>
-      <button class="nav-item" data-tab="deeptalk"><span>💬</span><span>Deep Talk</span></button>
     </nav>
   </div>
 
@@ -119,17 +130,25 @@
   <div id="settings-modal" class="modal-backdrop hidden">
     <div class="modal-sheet">
       <h2 class="section-title">
-        <span>Theme & Settings</span>
+        <span>Settings & Theme</span>
         <button id="close-settings-btn" class="btn-secondary">Close</button>
       </h2>
-      <p class="muted">Pick an accent color (saved on this phone only):</p>
-      <div class="swatch-row">
-        <button class="swatch" style="background:#E85D75" data-color="#E85D75" title="Strawberry"></button>
-        <button class="swatch" style="background:#6B9E78" data-color="#6B9E78" title="Matcha"></button>
-        <button class="swatch" style="background:#9B7EDE" data-color="#9B7EDE" title="Lavender"></button>
-        <button class="swatch" style="background:#E09F3E" data-color="#E09F3E" title="Buttercream"></button>
-        <input type="color" id="custom-color-picker" value="#E85D75" title="Custom color" />
+
+      <p class="muted" style="margin-bottom:6px;">POC Start Date (updates Day counter for both of you):</p>
+      <div style="display:flex; gap:8px; margin-bottom:14px;">
+        <input type="date" id="poc-start-input" style="margin-bottom:0;" />
+        <button id="save-poc-btn" class="btn-secondary">Save</button>
       </div>
+
+      <p class="muted">Accent color (saved on this phone only):</p>
+      <div class="swatch-row">
+        <button class="swatch" style="background:#E85D75" data-color="#E85D75"></button>
+        <button class="swatch" style="background:#6B9E78" data-color="#6B9E78"></button>
+        <button class="swatch" style="background:#9B7EDE" data-color="#9B7EDE"></button>
+        <button class="swatch" style="background:#E09F3E" data-color="#E09F3E"></button>
+        <input type="color" id="custom-color-picker" value="#E85D75" />
+      </div>
+
       <button id="logout-btn" class="btn-secondary" style="width:100%; color:#D93850;">Lock App / Switch Profile</button>
     </div>
   </div>
