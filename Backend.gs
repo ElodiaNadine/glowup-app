@@ -387,16 +387,24 @@ function getDeepTalk_(identity) {
   const own = rows.find(function (row) { return row.Author === identity.profile; });
   const partnerName = identity.profile === 'El' ? 'JT' : 'El';
   const partner = rows.find(function (row) { return row.Author === partnerName; });
-  const unlocked = !!own || Date.now() - new Date(prompt.Prompt_Created_UTC).getTime() >= 24 * 60 * 60 * 1000;
+  const partnerUnlocked = !!own || Date.now() - new Date(prompt.Prompt_Created_UTC).getTime() >= 24 * 60 * 60 * 1000;
   return { coupleDate: sheetLocalDate_(prompt.Couple_Date_Text), questionId: prompt.Question_ID, question: prompt.Question,
-    answer: own ? own.Content_Or_AudioID : '', partnerAnswer: unlocked && partner ? partner.Content_Or_AudioID : '',
-    partnerName: partnerName, waiting: !unlocked && !partner, canAnswer: !own };
+    answer: own ? own.Content_Or_AudioID : '', ownAnswered: !!own,
+    partnerAnswer: partnerUnlocked && partner ? partner.Content_Or_AudioID : '', partnerAnswered: !!partner,
+    partnerAnswerLocked: !!partner && !partnerUnlocked,
+    partnerName: partnerName, canAnswer: true };
 }
 
 function ensureDailyPrompt_() {
   const today = Utilities.formatDate(new Date(), APP_TIME_ZONE, 'yyyy-MM-dd');
   const findPrompt = function (rows) {
-    return rows.find(function (row) { return sheetLocalDate_(row.Couple_Date_Text) === today && row.Author === 'System'; });
+    return rows.reduce(function (latest, row) {
+      if (sheetLocalDate_(row.Couple_Date_Text) !== today || row.Author !== 'System') return latest;
+      if (!latest) return row;
+      const rowTime = new Date(row.Timestamp_UTC || row.Prompt_Created_UTC || 0).getTime() || 0;
+      const latestTime = new Date(latest.Timestamp_UTC || latest.Prompt_Created_UTC || 0).getTime() || 0;
+      return rowTime >= latestTime ? row : latest;
+    }, null);
   };
   let rows = activeRows_('Deep_Talk');
   let existing = findPrompt(rows);

@@ -153,7 +153,12 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .heat-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 11px; color: var(--muted); font-size: .72rem; }
 .dot { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 3px; background: var(--heat-empty); }
 .dot.one { background: var(--heat-one); }.dot.both { background: var(--accent); }
-.history-disclosure summary { padding: 11px 13px; border: 1px solid var(--border); border-radius: 13px; background: var(--paper); font-weight: 700; cursor: pointer; }
+.history-title { margin: 0 0 3px; font: 700 1.28rem var(--serif); }
+.history-intro { margin: 0 0 12px; color: var(--muted); font-size: .82rem; }
+.history-disclosure summary { display: flex; align-items: center; justify-content: space-between; padding: 11px 13px; border: 1px solid var(--border); border-radius: 13px; background: linear-gradient(120deg,var(--accent-soft),var(--paper)); font-weight: 700; list-style: none; cursor: pointer; }
+.history-disclosure summary::-webkit-details-marker { display: none; }
+.history-disclosure summary::after { content: "+"; color: var(--accent); font-size: 1.15rem; }
+.history-disclosure[open] summary::after { content: "−"; }
 .checkin-history-list { display: grid; gap: 10px; margin: 12px 0; }
 .history-day { padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--paper); }
 .history-day h3 { margin: 0 0 7px; font: 600 1.08rem var(--serif); }
@@ -209,8 +214,13 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .tag-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .tag-chip { padding: 4px 9px; border-radius: 999px; background: var(--sage); color: var(--ink); font-size: .74rem; }
 .talk-question { padding: 16px; border-radius: 15px; background: var(--accent-soft); font: 600 1.25rem/1.35 var(--serif); }
+#deep-talk-countdown { display: inline-block; padding: 5px 10px; border-radius: 999px; background: var(--butter); color: var(--ink); font-size: .76rem; font-weight: 700; }
+.talk-status-card { padding: 11px 13px; margin: 9px 0; border: 1px solid var(--border); border-radius: 14px; background: var(--sage); color: var(--ink); font-size: .86rem; }
+.deep-talk-form { margin-top: 12px; }
+.deep-talk-form textarea { min-height: 112px; }
 .waiting-card { padding: 14px; border: 1px dashed var(--accent); border-radius: 14px; background: var(--paper); color: var(--muted); }
 .answer-card { padding: 12px; margin: 9px 0; border-radius: 13px; background: var(--paper); }
+.own-answer-card { border: 1px dashed var(--accent); background: color-mix(in srgb,var(--accent-soft) 45%,var(--paper)); }
 .answer-card strong { display: block; margin-bottom: 5px; font-size: .8rem; }
 .answer-card p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .confetti-piece { position: fixed; z-index: 50; top: -20px; pointer-events: none; font-size: 1.3rem; animation: fall 1.5s ease-out forwards; }

@@ -638,45 +638,70 @@ async function loadDeepTalk() {
     question.className = 'talk-question';
     question.textContent = data.question;
     container.replaceChildren(question);
-    if (data.answer) {
-      const own = document.createElement('div');
-      own.className = 'answer-card';
-      own.innerHTML = `<strong>Your note</strong><p>${escapeHtml(data.answer)}</p>`;
-      container.append(own);
-    } else if (data.canAnswer) {
-      const form = document.createElement('form');
-      const answer = document.createElement('textarea');
-      answer.maxLength = 4000;
-      answer.required = true;
-      answer.placeholder = 'Take your time. This is just for the two of you…';
-      const button = document.createElement('button');
-      button.className = 'btn-primary';
-      button.textContent = 'Save my answer →';
-      form.append(answer, button);
-      form.addEventListener('submit', async event => {
-        event.preventDefault();
-        button.disabled = true;
-        try {
-          await apiPost({ action: 'saveDeepTalkAnswer', questionId: data.questionId, answer: answer.value });
-          await loadDeepTalk();
-        } catch (error) {
-          button.disabled = false;
-          document.getElementById('deep-talk-content').append(document.createTextNode(error.message));
-        }
-      });
-      container.append(form);
+    const status = document.createElement('div');
+    status.className = 'talk-status-card';
+    if (data.partnerAnswered && !data.ownAnswered) {
+      status.textContent = data.partnerAnswer
+        ? `${data.partnerName} left a little note for you. Curious? Read it below, then add yours 💌`
+        : `${data.partnerName} has answered. Curious what they wrote? Add yours to open their note 💌`;
+    } else if (data.ownAnswered && !data.partnerAnswered) {
+      status.textContent = `Your answer is saved. ${data.partnerName} hasn't answered yet—you can still edit yours below.`;
+    } else if (data.ownAnswered && data.partnerAnswered) {
+      status.textContent = 'You both shared a thought for today 💞';
+    } else {
+      status.textContent = 'A little page for today, ready for your thoughts.';
     }
+    container.append(status);
+
     if (data.partnerAnswer) {
       const partner = document.createElement('div');
       partner.className = 'answer-card';
-      partner.innerHTML = `<strong>${escapeHtml(data.partnerName)}'s note</strong><p>${escapeHtml(data.partnerAnswer)}</p>`;
+      const heading = document.createElement('strong');
+      heading.textContent = `${data.partnerName}'s note`;
+      const answerText = document.createElement('p');
+      answerText.textContent = data.partnerAnswer;
+      partner.append(heading, answerText);
       container.append(partner);
-    } else if (data.waiting) {
-      const waiting = document.createElement('div');
-      waiting.className = 'waiting-card';
-      waiting.textContent = `Your answer is tucked away. Waiting for ${data.partnerName}'s reply before opening their page 💌`;
-      container.append(waiting);
     }
+    if (data.answer) {
+      const own = document.createElement('div');
+      own.className = 'answer-card own-answer-card';
+      const heading = document.createElement('strong');
+      heading.textContent = 'Your saved answer';
+      const answerText = document.createElement('p');
+      answerText.textContent = data.answer;
+      own.append(heading, answerText);
+      container.append(own);
+    }
+
+    const form = document.createElement('form');
+    form.className = 'deep-talk-form';
+    const label = document.createElement('label');
+    label.className = 'field-label';
+    label.htmlFor = 'deep-talk-answer';
+    label.textContent = data.ownAnswered ? 'Edit your answer' : 'Your answer';
+    const answer = document.createElement('textarea');
+    answer.id = 'deep-talk-answer';
+    answer.maxLength = 4000;
+    answer.required = true;
+    answer.value = data.answer || '';
+    answer.placeholder = 'Take your time. This is just for the two of you…';
+    const button = document.createElement('button');
+    button.className = 'btn-primary';
+    button.textContent = data.ownAnswered ? 'Save changes →' : 'Send my answer →';
+    form.append(label, answer, button);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      button.disabled = true;
+      try {
+        await apiPost({ action: 'saveDeepTalkAnswer', questionId: data.questionId, answer: answer.value });
+        await loadDeepTalk();
+      } catch (error) {
+        button.disabled = false;
+        status.textContent = `Couldn't save your answer: ${error.message}`;
+      }
+    });
+    container.append(form);
   } catch (error) {
     container.innerHTML = `<p class="muted">${escapeHtml(error.message)}</p>`;
   }
