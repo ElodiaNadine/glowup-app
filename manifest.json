@@ -1,11 +1,11 @@
 {
-  "name": "Strawberry Glow-Up",
-  "short_name": "Glow-Up",
+  "name": "NeoBerry Glow-up",
+  "short_name": "NeoBerry",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#FAF6F2",
   "theme_color": "#E85D75",
-  "description": "A private little scrapbook for our everyday glow-up.",
+  "description": "A private little scrapbook for El and JT.",
   "scope": "./",
   "orientation": "portrait",
   "icons": [

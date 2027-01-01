@@ -59,7 +59,7 @@ function unlock_(payload) {
   const profile = String(payload.profile || '');
   const deviceId = String(payload.deviceId || '');
   const passphrase = String(payload.passphrase || '');
-  if (!deviceId || deviceId.length > 200 || ['Me', 'BF'].indexOf(profile) < 0) throw new Error('INVALID_UNLOCK_REQUEST');
+  if (!deviceId || deviceId.length > 200 || ['El', 'JT'].indexOf(profile) < 0) throw new Error('INVALID_UNLOCK_REQUEST');
   const cache = CacheService.getScriptCache();
   const lockKey = 'unlock_lock_global';
   if (cache.get(lockKey)) return { ok: false, error: 'LOCKED_OUT', message: 'Too many attempts. Try again in 10 minutes.' };
@@ -329,7 +329,7 @@ function getDeepTalk_(identity) {
   const prompt = ensureDailyPrompt_();
   const rows = activeRows_('Deep_Talk').filter(function (row) { return row.Question_ID === prompt.Question_ID; });
   const own = rows.find(function (row) { return row.Author === identity.profile; });
-  const partnerName = identity.profile === 'Me' ? 'BF' : 'Me';
+  const partnerName = identity.profile === 'El' ? 'JT' : 'El';
   const partner = rows.find(function (row) { return row.Author === partnerName; });
   const unlocked = !!own || Date.now() - new Date(prompt.Prompt_Created_UTC).getTime() >= 24 * 60 * 60 * 1000;
   return { coupleDate: prompt.Couple_Date_Text, questionId: prompt.Question_ID, question: prompt.Question,

@@ -5,7 +5,7 @@ const LS_BOOTSTRAP = 'glowup_bootstrap_cache';
 const LS_THEME = 'glowup_theme';
 const LS_ACCENT = 'glowup_accent';
 
-let selectedProfile = 'Me';
+let selectedProfile = 'El';
 let selectedMood = '';
 let habits = { steps: false, workout: false, diet: false, water: false };
 let pendingMeal = null;
@@ -157,7 +157,11 @@ async function loadMediaInto(frame, fileId, alt) {
 async function loadBootstrap() {
   const cached = localStorage.getItem(LS_BOOTSTRAP);
   if (cached) {
-    try { renderHome(JSON.parse(cached)); } catch (error) { console.warn('Ignoring invalid saved scrapbook cache.', error); }
+    try {
+      const saved = migrateCachedProfiles(JSON.parse(cached));
+      localStorage.setItem(LS_BOOTSTRAP, JSON.stringify(saved));
+      renderHome(saved);
+    } catch (error) { console.warn('Ignoring invalid saved scrapbook cache.', error); }
   }
   try {
     const data = await apiGet('getBootstrap');
@@ -174,6 +178,13 @@ async function loadBootstrap() {
   }
 }
 
+function migrateCachedProfiles(data) {
+  const rename = profile => profile === 'Me' ? 'El' : profile === 'BF' ? 'JT' : profile;
+  data.me = rename(data.me);
+  (data.checkins || []).forEach(entry => { entry.author = rename(entry.author); });
+  return data;
+}
+
 function renderHome(data) {
   const today = data.today || shanghaiDateString();
   document.getElementById('hero-day').innerHTML = `Day ${Number(data.pocDay) || 1} of our <em>glow-up</em>`;
@@ -181,7 +192,7 @@ function renderHome(data) {
   document.getElementById('poc-start-input').value = data.pocStartDate || today;
   const checkins = data.checkins || [];
   let peopleCheckedIn = 0;
-  ['Me', 'BF'].forEach(profile => {
+  ['El', 'JT'].forEach(profile => {
     const entry = checkins.find(item => item.localDate === today && item.author === profile);
     const mood = document.getElementById(`status-mood-${profile}`);
     const status = document.getElementById(`status-text-${profile}`);

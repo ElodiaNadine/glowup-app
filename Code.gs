@@ -47,11 +47,55 @@ function setupDatabase() {
       });
     }
   });
+  migrateLegacyProfiles_();
   const triggers = ScriptApp.getProjectTriggers();
   if (!triggers.some(function (trigger) { return trigger.getHandlerFunction() === 'dailyDeepTalkTrigger'; })) {
     ScriptApp.newTrigger('dailyDeepTalkTrigger').timeBased().everyDays(1).atHour(8).create();
   }
   return 'Database ready. Configure secrets with setupSecrets().';
+}
+
+function migrateLegacyProfiles_() {
+  const profileColumns = {
+    Feed_Posts: 'Author',
+    Reactions: 'Author',
+    Comments: 'Author',
+    Inspo_Board: 'Author',
+    Collections: 'Created_By',
+    Daily_Checkin: 'Author',
+    Deep_Talk: 'Author'
+  };
+  Object.keys(profileColumns).forEach(function (sheetName) {
+    const sheet = getSheet_(sheetName);
+    const column = TAB_SCHEMAS[sheetName].indexOf(profileColumns[sheetName]) + 1;
+    if (sheet.getLastRow() < 2) return;
+    const range = sheet.getRange(2, column, sheet.getLastRow() - 1, 1);
+    const values = range.getValues();
+    let changed = false;
+    values.forEach(function (row) {
+      if (row[0] === 'Me') {
+        row[0] = 'El';
+        changed = true;
+      } else if (row[0] === 'BF') {
+        row[0] = 'JT';
+        changed = true;
+      }
+    });
+    if (changed) range.setValues(values);
+  });
+
+  const properties = PropertiesService.getScriptProperties();
+  const cache = CacheService.getScriptCache();
+  const grants = properties.getProperties();
+  Object.keys(grants).forEach(function (key) {
+    if (!key.startsWith('grant_')) return;
+    const grant = JSON.parse(grants[key]);
+    if (grant.profile === 'Me') grant.profile = 'El';
+    else if (grant.profile === 'BF') grant.profile = 'JT';
+    else return;
+    properties.setProperty(key, JSON.stringify(grant));
+    cache.remove(key);
+  });
 }
 
 function setupSecrets() {

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FAF6F2">
-  <meta name="description" content="A private little scrapbook for our everyday glow-up.">
-  <title>Strawberry Glow-Up</title>
+  <meta name="description" content="A private little scrapbook for El and JT.">
+  <title>NeoBerry Glow-up</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,25 +15,35 @@
 <body>
   <section id="gate-screen" class="gate-screen">
     <div class="cover-card paper-card">
-      <span class="cover-berry" aria-hidden="true">🍓</span>
+      <div class="cover-collage" aria-hidden="true">
+        <div class="cover-map"></div>
+        <svg class="cover-route" viewBox="0 0 300 190" fill="none">
+          <path d="M34 137C67 123 67 54 116 68s34 91 78 74 28-60 71-73" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 7"/>
+        </svg>
+        <div class="cover-photo cover-photo-left"><div class="cover-photo-art blossom-art"><span>🌸</span></div><span class="cover-photo-label">little joys</span></div>
+        <div class="cover-photo cover-photo-right"><div class="cover-photo-art berry-art"><span>🍓</span></div><span class="cover-photo-label">you + me</span></div>
+        <span class="cover-sticker sticker-pin">📍</span>
+        <span class="cover-sticker sticker-spark">✳</span>
+        <div class="cover-postage">MADE<br>WITH<br>LOVE</div>
+      </div>
       <p class="eyebrow">OUR LITTLE PRIVATE CORNER</p>
-      <h1>Strawberry<br><em>Glow-Up</em></h1>
+      <h1>NeoBerry<br><em>Glow-up</em></h1>
       <p class="muted">A scrapbook for two. Pick your profile and come on in.</p>
       <div class="profile-picker" aria-label="Choose your profile">
-        <button type="button" class="profile-btn active" data-profile="Me">Me</button>
-        <button type="button" class="profile-btn" data-profile="BF">BF</button>
+        <button type="button" class="profile-btn active" data-profile="El">El</button>
+        <button type="button" class="profile-btn" data-profile="JT">JT</button>
       </div>
       <label class="sr-only" for="passphrase-input">Shared passphrase</label>
       <input id="passphrase-input" type="password" placeholder="Our shared passphrase" autocomplete="current-password">
       <button id="unlock-btn" class="btn-primary">Unlock <span>→</span></button>
       <div id="gate-error" class="error-text" role="alert"></div>
-      <p class="handwritten cover-note">just us, growing gently ✿</p>
+      <p class="handwritten cover-note">our little story starts here ✿</p>
     </div>
   </section>
 
   <div id="app-shell" class="hidden">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="Strawberry Glow-Up home"><span>🍓</span> Strawberry <em>Glow-Up</em></a>
+      <a class="brand" href="#" aria-label="NeoBerry Glow-up home"><span>🍓</span> NeoBerry <em>Glow-up</em></a>
       <div class="topbar-actions">
         <button id="refresh-btn" class="icon-btn" aria-label="Refresh scrapbook" title="Refresh">↻</button>
         <button id="settings-btn" class="icon-btn" aria-label="Settings" title="Settings">⚙</button>
@@ -44,12 +54,18 @@
       <section id="tab-home" class="tab-panel active" aria-labelledby="nav-home">
         <article class="hero-card paper-card tape">
           <span class="stamp">OUR<br>STORY<br>✿</span>
+          <div class="hero-collage" aria-hidden="true">
+            <div class="hero-map"><span>our little world</span><svg viewBox="0 0 260 100" fill="none"><path d="M8 72C50 69 46 21 96 32s33 62 76 40 42-45 80-42" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 7"/></svg><b class="map-marker marker-one">✿</b><b class="map-marker marker-two">♡</b></div>
+            <div class="hero-snapshot snapshot-left"><span>🌷</span><small>little things</small></div>
+            <div class="hero-snapshot snapshot-right"><span>🍓</span><small>our days</small></div>
+            <span class="hero-doodle">✦</span>
+          </div>
           <p class="eyebrow">A LITTLE BETTER, TOGETHER</p>
           <h2 id="hero-day">Day 1 of our <em>glow-up</em></h2>
           <div id="streak-badge" class="streak-badge hidden">✦ Both checked in today ✦</div>
           <div class="couple-split">
-            <div class="partner-card"><span class="partner-name">Me</span><span id="status-mood-Me" class="partner-mood">🤍</span><span id="status-text-Me" class="partner-status">Not logged yet</span></div>
-            <div class="partner-card"><span class="partner-name">BF</span><span id="status-mood-BF" class="partner-mood">🤍</span><span id="status-text-BF" class="partner-status">Not logged yet</span></div>
+            <div class="partner-card"><span class="partner-name">El</span><span id="status-mood-El" class="partner-mood">🤍</span><span id="status-text-El" class="partner-status">Not logged yet</span></div>
+            <div class="partner-card"><span class="partner-name">JT</span><span id="status-mood-JT" class="partner-mood">🤍</span><span id="status-text-JT" class="partner-status">Not logged yet</span></div>
           </div>
         </article>
 
@@ -57,15 +73,15 @@
           <div class="folder-tab">Today's little moments</div>
           <div class="section-heading"><h2>Meal <em>polaroids</em></h2><span id="checkin-date-label" class="date-label"></span></div>
           <div class="polaroid-row">
-            <div class="polaroid tilt-left"><div id="polaroid-Me" class="polaroid-frame">A little yum?</div><p class="polaroid-caption">Me ✿</p></div>
-            <div class="polaroid tilt-right"><div id="polaroid-BF" class="polaroid-frame">A little yum?</div><p class="polaroid-caption">BF ✿</p></div>
+            <div class="polaroid tilt-left"><div id="polaroid-El" class="polaroid-frame">A little yum?</div><p class="polaroid-caption">El ✿</p></div>
+            <div class="polaroid tilt-right"><div id="polaroid-JT" class="polaroid-frame">A little yum?</div><p class="polaroid-caption">JT ✿</p></div>
           </div>
           <label class="upload-label">＋ Add today's meal photo<input type="file" id="meal-photo-input" accept="image/*" class="sr-only"></label>
           <p id="photo-preview-note" class="helper-text"></p>
         </section>
 
         <section class="paper-card section-card">
-          <div class="folder-tab">A check-in for me</div>
+          <div class="folder-tab">Your check-in</div>
           <h2 class="section-title">Tiny steps count <span class="doodle" aria-hidden="true">✳</span></h2>
           <div class="sticker-grid">
             <button type="button" class="sticker-tile" data-habit="steps"><span>👟</span>Steps</button>
