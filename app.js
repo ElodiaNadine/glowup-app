@@ -641,21 +641,25 @@ async function loadDeepTalk() {
     const status = document.createElement('div');
     status.className = 'talk-status-card';
     if (data.partnerAnswered && !data.ownAnswered) {
+      status.classList.add('is-curious');
       status.textContent = data.partnerAnswer
         ? `${data.partnerName} left a little note for you. Curious? Read it below, then add yours 💌`
         : `${data.partnerName} has answered. Curious what they wrote? Add yours to open their note 💌`;
     } else if (data.ownAnswered && !data.partnerAnswered) {
+      status.classList.add('is-waiting');
       status.textContent = `Your answer is saved. ${data.partnerName} hasn't answered yet—you can still edit yours below.`;
     } else if (data.ownAnswered && data.partnerAnswered) {
+      status.classList.add('is-complete');
       status.textContent = 'You both shared a thought for today 💞';
     } else {
+      status.classList.add('is-open');
       status.textContent = 'A little page for today, ready for your thoughts.';
     }
     container.append(status);
 
     if (data.partnerAnswer) {
       const partner = document.createElement('div');
-      partner.className = 'answer-card';
+      partner.className = 'answer-card partner-answer-card';
       const heading = document.createElement('strong');
       heading.textContent = `${data.partnerName}'s note`;
       const answerText = document.createElement('p');
@@ -663,33 +667,26 @@ async function loadDeepTalk() {
       partner.append(heading, answerText);
       container.append(partner);
     }
-    if (data.answer) {
-      const own = document.createElement('div');
-      own.className = 'answer-card own-answer-card';
-      const heading = document.createElement('strong');
-      heading.textContent = 'Your saved answer';
-      const answerText = document.createElement('p');
-      answerText.textContent = data.answer;
-      own.append(heading, answerText);
-      container.append(own);
-    }
 
     const form = document.createElement('form');
     form.className = 'deep-talk-form';
     const label = document.createElement('label');
     label.className = 'field-label';
     label.htmlFor = 'deep-talk-answer';
-    label.textContent = data.ownAnswered ? 'Edit your answer' : 'Your answer';
+    label.textContent = data.ownAnswered ? 'Your saved answer · edit any time' : 'Your note for today';
     const answer = document.createElement('textarea');
     answer.id = 'deep-talk-answer';
     answer.maxLength = 4000;
     answer.required = true;
     answer.value = data.answer || '';
     answer.placeholder = 'Take your time. This is just for the two of you…';
+    const helper = document.createElement('p');
+    helper.className = 'answer-helper';
+    helper.textContent = data.ownAnswered ? 'Only you can edit this note.' : 'A few honest words are more than enough.';
     const button = document.createElement('button');
     button.className = 'btn-primary';
     button.textContent = data.ownAnswered ? 'Save changes →' : 'Send my answer →';
-    form.append(label, answer, button);
+    form.append(label, answer, helper, button);
     form.addEventListener('submit', async event => {
       event.preventDefault();
       button.disabled = true;

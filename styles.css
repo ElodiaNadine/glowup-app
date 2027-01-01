@@ -213,11 +213,27 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .filter-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
 .tag-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .tag-chip { padding: 4px 9px; border-radius: 999px; background: var(--sage); color: var(--ink); font-size: .74rem; }
-.talk-question { padding: 16px; border-radius: 15px; background: var(--accent-soft); font: 600 1.25rem/1.35 var(--serif); }
-#deep-talk-countdown { display: inline-block; padding: 5px 10px; border-radius: 999px; background: var(--butter); color: var(--ink); font-size: .76rem; font-weight: 700; }
-.talk-status-card { padding: 11px 13px; margin: 9px 0; border: 1px solid var(--border); border-radius: 14px; background: var(--sage); color: var(--ink); font-size: .86rem; }
-.deep-talk-form { margin-top: 12px; }
-.deep-talk-form textarea { min-height: 112px; }
+.deep-talk-card { overflow: hidden; background-image: radial-gradient(ellipse at 95% 4%,color-mix(in srgb,var(--accent-soft) 45%,transparent),transparent 38%), repeating-linear-gradient(0deg,transparent 0 5px,rgba(106,76,62,.013) 5px 6px); }
+.deep-talk-content { position: relative; }
+.talk-question { position: relative; padding: 28px 19px 20px; margin: 17px 0 15px; border: 1px solid color-mix(in srgb,var(--accent) 24%,var(--border)); border-radius: 16px 16px 16px 5px; background: linear-gradient(145deg,var(--accent-soft),color-mix(in srgb,var(--card) 76%,var(--accent-soft))); box-shadow: 0 5px 12px rgba(76,44,43,.07); font: 600 clamp(1.25rem,5vw,1.48rem)/1.4 var(--serif); }
+.talk-question::before { position: absolute; top: -10px; left: 14px; padding: 3px 10px; border-radius: 5px; background: var(--butter); color: var(--ink); content: "✦ TODAY'S QUESTION"; font: 700 .58rem var(--sans); letter-spacing: .11em; }
+.talk-question::after { position: absolute; top: -8px; right: 24px; width: 54px; height: 15px; transform: rotate(4deg); background: color-mix(in srgb,var(--butter) 78%,transparent); content: ""; }
+#deep-talk-countdown { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; margin: 7px 0 0; border: 1px solid color-mix(in srgb,var(--butter) 60%,var(--border)); border-radius: 999px; background: var(--butter); color: var(--ink); font-size: .73rem; font-weight: 700; box-shadow: 0 2px 0 rgba(93,61,54,.04); }
+#deep-talk-countdown::before { content: "◷"; color: var(--accent); font-size: .9rem; }
+.talk-status-card { position: relative; padding: 12px 14px 12px 39px; margin: 12px 0; border: 1px solid var(--border); border-radius: 14px; background: var(--sage); color: var(--ink); font-size: .84rem; line-height: 1.45; }
+.talk-status-card::before { position: absolute; top: 11px; left: 13px; content: "✿"; color: var(--accent); font-size: 1.05rem; }
+.talk-status-card.is-curious { border-color: color-mix(in srgb,var(--accent) 40%,var(--border)); background: linear-gradient(120deg,var(--accent-soft),var(--paper)); }
+.talk-status-card.is-waiting { background: color-mix(in srgb,var(--sage) 70%,var(--paper)); }
+.talk-status-card.is-complete { background: linear-gradient(120deg,var(--sage),var(--accent-soft)); }
+.partner-answer-card { position: relative; padding: 16px 16px 14px 20px; border: 1px dashed color-mix(in srgb,var(--accent) 55%,var(--border)); background: color-mix(in srgb,var(--card) 82%,var(--accent-soft)); }
+.partner-answer-card::before { position: absolute; top: -14px; right: 13px; content: "♡"; color: var(--accent); font-size: 1.5rem; transform: rotate(12deg); }
+.answer-card strong { color: var(--accent); font-size: .76rem; letter-spacing: .04em; }
+.deep-talk-form { position: relative; padding: 15px; margin-top: 14px; border: 1px solid var(--border); border-radius: 17px; background: color-mix(in srgb,var(--paper) 78%,var(--butter)); box-shadow: 0 3px 0 rgba(93,61,54,.04); }
+.deep-talk-form::before { position: absolute; top: -6px; right: 25px; width: 57px; height: 14px; transform: rotate(-3deg); background: color-mix(in srgb,var(--butter) 85%,transparent); content: ""; }
+.deep-talk-form .field-label { margin-top: 0; color: var(--ink); font-size: .85rem; }
+.deep-talk-form textarea { min-height: 116px; margin-bottom: 3px; background: var(--card); }
+.answer-helper { margin: 0 0 12px; color: var(--muted); font: 500 1rem var(--hand); }
+.deep-talk-form .btn-primary { min-height: 46px; }
 .waiting-card { padding: 14px; border: 1px dashed var(--accent); border-radius: 14px; background: var(--paper); color: var(--muted); }
 .answer-card { padding: 12px; margin: 9px 0; border-radius: 13px; background: var(--paper); }
 .own-answer-card { border: 1px dashed var(--accent); background: color-mix(in srgb,var(--accent-soft) 45%,var(--paper)); }
