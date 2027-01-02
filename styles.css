@@ -182,6 +182,37 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .nav-item.active { color: var(--accent); font-weight: 700; }
 .modal-backdrop { position: fixed; z-index: 30; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding-top: 30px; background: rgba(22,14,16,.48); }
 .modal-sheet { width: min(100%, 560px); max-height: 88svh; overflow: auto; padding: 22px 18px calc(24px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
+.modal-backdrop:not(.hidden) { animation: veil-in .18s ease both; }
+.modal-sheet, .photo-viewer-sheet { animation: sheet-in .22s cubic-bezier(.2,.8,.2,1) both; }
+.feed-fab { position: fixed; z-index: 14; right: max(18px,calc((100vw - 560px)/2 + 16px)); bottom: calc(82px + env(safe-area-inset-bottom)); width: auto; min-height: 48px; padding: 10px 17px; box-shadow: 0 7px 20px rgba(43,31,28,.24); }
+.feed-fab span { font-size: 1.25rem; }
+.feed-compose-sheet { text-align: left; }
+.feed-compose-sheet .folder-tab { margin-top: 4px; }
+.photo-viewer-backdrop { z-index: 40; align-items: center; padding: 10px; }
+.photo-viewer-sheet { width: min(100%,640px); max-height: calc(100svh - 20px - env(safe-area-inset-top)); overflow-y: auto; padding: 14px; border-radius: 22px; }
+.photo-viewer-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.photo-viewer-header h2 { margin: 0; font-size: 1.3rem; }
+.photo-viewer-actions { display: flex; gap: 7px; }
+.photo-viewer-image-wrap { display: grid; place-items: center; min-height: 170px; max-height: 56svh; overflow: auto; border-radius: 14px; background: #171214; }
+.photo-viewer-image { display: block; max-width: 100%; max-height: 55svh; object-fit: contain; transform: scale(1); transition: transform .18s ease; cursor: zoom-in; }
+.photo-viewer-image.zoomed { transform: scale(1.55); cursor: zoom-out; }
+.photo-viewer-caption { margin: 7px 3px 12px; color: var(--muted); font-size: .82rem; }
+.photo-viewer-error { padding: 18px; text-align: center; }
+.photo-comments { padding-top: 11px; border-top: 1px dashed var(--border); }
+.photo-comments h3 { margin: 0 0 8px; font: 600 1.08rem var(--serif); }
+.photo-comment-list { display: grid; gap: 7px; max-height: 20svh; overflow-y: auto; }
+.photo-comments-empty { margin: 3px 0 8px; font-size: .78rem; }
+.photo-comment { padding: 8px 10px; border-radius: 12px; background: var(--paper); }
+.photo-comment strong { color: var(--accent); font-size: .76rem; }
+.photo-comment p { margin: 2px 0 0; font-size: .84rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.photo-comment-form { margin-top: 9px; }
+.photo-comment-form textarea { min-height: 68px; margin-bottom: 8px; }
+.photo-comment-form .btn-primary { min-height: 43px; }
+.zoomable-photo { cursor: zoom-in; }
+.zoomable-photo:focus-visible { outline: 3px solid color-mix(in srgb,var(--accent) 45%,transparent); outline-offset: 2px; }
+body.photo-view-open { overflow: hidden; }
+@keyframes veil-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-in { from { opacity: .6; transform: translateY(12px) scale(.99); } to { opacity: 1; transform: none; } }
 .theme-choice { width: 100%; margin: 0 0 10px; padding: 11px; border: 1px solid var(--border); border-radius: 13px; background: var(--paper); text-align: left; cursor: pointer; }
 .palette-row { display: flex; align-items: center; gap: 13px; margin: 10px 0 22px; }
 .swatch, .custom-swatch { display: grid; place-items: center; width: 35px; height: 35px; border: 2px solid var(--card); border-radius: 50%; box-shadow: 0 0 0 1px var(--border); background: var(--swatch); cursor: pointer; }
@@ -217,6 +248,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .inspo-card figcaption { padding: 9px; font-size: .78rem; overflow-wrap: anywhere; }
 .inspo-card figcaption p { margin: 0 0 5px; }
 .inspo-card a { color: var(--accent); }
+.inspo-note-button { margin-top: 7px; }
 .filter-row { display: flex; gap: 7px; overflow-x: auto; padding: 3px 0 7px; scrollbar-width: none; }
 .filter-pill { flex: 0 0 auto; padding: 7px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted); font-size: .76rem; cursor: pointer; }
 .filter-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }

@@ -10,6 +10,7 @@ function doGet(e) {
       case 'getMedia': data = getMedia_(params.fileId, identity); break;
       case 'getMediaBatch': data = getMediaBatch_(params, identity); break;
       case 'getFeed': data = getFeed_(params); break;
+      case 'getComments': data = getComments_(params); break;
       case 'getInspo': data = getInspo_(params); break;
       case 'getDeepTalk': data = getDeepTalk_(identity); break;
       default: throw new Error('UNKNOWN_ACTION');
@@ -331,9 +332,39 @@ function addReaction_(p, identity) {
 function addComment_(p, identity) {
   const targetId = String(p.targetId || '');
   const targetType = String(p.targetType || '');
-  if (['post', 'pin'].indexOf(targetType) < 0 || !targetId) throw new Error('INVALID_COMMENT_TARGET');
-  appendRecord_('Comments', { Comment_ID: Utilities.getUuid(), Target_Type: targetType, Target_ID: targetId, Author: identity.profile, Text: cleanText_(p.text, 500), Timestamp_UTC: new Date().toISOString(), Is_Deleted: false });
+  assertCommentTarget_(targetType, targetId);
+  const text = cleanText_(p.text, 500);
+  if (!text) throw new Error('COMMENT_TEXT_REQUIRED');
+  appendRecord_('Comments', { Comment_ID: Utilities.getUuid(), Target_Type: targetType, Target_ID: targetId, Author: identity.profile, Text: text, Timestamp_UTC: new Date().toISOString(), Is_Deleted: false });
   return { saved: true };
+}
+
+function getComments_(params) {
+  const targetType = String(params.targetType || '');
+  const targetId = String(params.targetId || '');
+  assertCommentTarget_(targetType, targetId);
+  return activeRows_('Comments').filter(function (comment) {
+    return comment.Target_Type === targetType && comment.Target_ID === targetId;
+  }).sort(function (a, b) {
+    return String(a.Timestamp_UTC).localeCompare(String(b.Timestamp_UTC));
+  }).map(function (comment) {
+    return { author: comment.Author, text: comment.Text, timestamp: comment.Timestamp_UTC };
+  });
+}
+
+function assertCommentTarget_(targetType, targetId) {
+  if (!targetId) throw new Error('INVALID_COMMENT_TARGET');
+  let exists = false;
+  if (targetType === 'post') {
+    exists = activeRows_('Feed_Posts').some(function (row) { return row.Post_ID === targetId; });
+  } else if (targetType === 'pin') {
+    exists = activeRows_('Inspo_Board').some(function (row) { return row.Pin_ID === targetId; });
+  } else if (targetType === 'checkin') {
+    exists = activeRows_('Daily_Checkin').some(function (row) { return row.Checkin_ID === targetId; });
+  } else {
+    throw new Error('INVALID_COMMENT_TARGET');
+  }
+  if (!exists) throw new Error('COMMENT_TARGET_NOT_FOUND');
 }
 
 function deletePost_(p, identity) {
@@ -369,7 +400,7 @@ function getInspo_(params) {
     return (!collection || pin.Collection_Name === collection) && (!tag || tags.indexOf(tag) >= 0);
   }).sort(function (a, b) { return String(b.Timestamp_UTC).localeCompare(String(a.Timestamp_UTC)); });
   return {
-    pins: pins.slice(page * pageSize, (page + 1) * pageSize).map(function (p) { return { id: p.Pin_ID, author: p.Author, timestamp: p.Timestamp_UTC, collection: p.Collection_Name, tags: String(p.Tags_CSV || '').split(',').filter(Boolean), imageId: p.Thumb_ID || p.Full_Image_ID, note: p.Note, linkUrl: p.Link_URL }; }),
+    pins: pins.slice(page * pageSize, (page + 1) * pageSize).map(function (p) { return { id: p.Pin_ID, author: p.Author, timestamp: p.Timestamp_UTC, collection: p.Collection_Name, tags: String(p.Tags_CSV || '').split(',').filter(Boolean), imageId: p.Thumb_ID || p.Full_Image_ID, fullImageId: p.Full_Image_ID, note: p.Note, linkUrl: p.Link_URL }; }),
     hasMore: pins.length > (page + 1) * pageSize,
     collections: activeRows_('Collections').map(function (c) { return { name: c.Name, emoji: c.Emoji }; }),
     tags: getRows_(getSheet_('Tags')).sort(function (a, b) { return Number(b.Usage_Count) - Number(a.Usage_Count); }).slice(0, 100).map(function (t) { return t.Tag_Name; })

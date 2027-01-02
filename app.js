@@ -23,6 +23,8 @@ let inspoBusy = false;
 let inspoRequestId = 0;
 let deepTalkCountdownTimer = null;
 let deepTalkRequestId = 0;
+let photoViewerRequestId = 0;
+let activePhotoCommentTarget = null;
 let checkinHistoryPage = 0;
 let checkinHistoryLoaded = false;
 let checkinHistoryLoading = false;
@@ -219,8 +221,8 @@ function fetchMediaData(fileId) {
   return mediaRequests.get(fileId);
 }
 
-function queueMediaLoad(target, fileId, alt, className) {
-  queuedMediaLoads.set(target, { fileId, alt, className });
+function queueMediaLoad(target, fileId, alt, className, viewerTarget) {
+  queuedMediaLoads.set(target, { fileId, alt, className, viewerTarget });
   if (mediaFlushTimer !== null) return;
   mediaFlushTimer = window.setTimeout(flushMediaLoads, 0);
 }
@@ -235,7 +237,8 @@ async function flushMediaLoads() {
     try {
       const dataUrl = await fetchMediaData(item.fileId);
       if (!target.isConnected) return;
-      target.replaceChildren(createImageElement(dataUrl, item.alt, item.className));
+      const viewerOptions = item.viewerTarget ? { ...item.viewerTarget, previewId: item.fileId } : null;
+      target.replaceChildren(createImageElement(dataUrl, item.alt, item.className, viewerOptions));
       target.classList.remove('is-loading');
     } catch (error) {
       if (!target.isConnected) return;
@@ -246,7 +249,7 @@ async function flushMediaLoads() {
   }));
 }
 
-async function loadMediaInto(frame, fileId, alt) {
+async function loadMediaInto(frame, fileId, alt, viewerTarget) {
   if (!fileId) {
     frame.textContent = 'A little yum?';
     return;
@@ -255,7 +258,8 @@ async function loadMediaInto(frame, fileId, alt) {
   frame.classList.add('is-loading');
   try {
     const dataUrl = await fetchMediaData(fileId);
-    const image = createImageElement(dataUrl, alt);
+    const viewerOptions = viewerTarget ? { ...viewerTarget, previewId: fileId } : null;
+    const image = createImageElement(dataUrl, alt, '', viewerOptions);
     frame.replaceChildren(image);
   } catch (error) {
     frame.textContent = error.message === 'UNAUTHORIZED' ? 'Unlock to view' : 'Photo unavailable';
@@ -264,8 +268,8 @@ async function loadMediaInto(frame, fileId, alt) {
   }
 }
 
-function loadMediaWhenVisible(target, fileId, alt, className) {
-  const load = () => queueMediaLoad(target, fileId, alt, className);
+function loadMediaWhenVisible(target, fileId, alt, className, viewerTarget) {
+  const load = () => queueMediaLoad(target, fileId, alt, className, viewerTarget);
   target.classList.add('is-loading');
   showLoading(target, 'Photo ready when you are…', true);
   if (!mediaObserver) {
@@ -347,7 +351,9 @@ function renderHome(data) {
     mood.textContent = entry.moodEmoji || '🍓';
     const done = [entry.stepsDone, entry.workoutDone, entry.dietDone, entry.waterDone].filter(Boolean).length;
     status.textContent = entry.highlightNote ? `“${entry.highlightNote}”` : `${done}/4 little steps`;
-    loadMediaInto(document.getElementById(`polaroid-${profile}`), entry.mealPhotoId, `${profile}'s meal`);
+    loadMediaInto(document.getElementById(`polaroid-${profile}`), entry.mealPhotoId, `${profile}'s meal`, {
+      fullImageId: entry.mealPhotoId, targetType: 'checkin', targetId: entry.id
+    });
   });
   document.getElementById('streak-badge').classList.toggle('hidden', peopleCheckedIn < 2);
   const me = checkins.find(item => item.localDate === today && item.author === data.me);
@@ -439,7 +445,9 @@ function renderCheckinHistoryDay(day) {
         photo.classList.remove('hidden');
         try {
           const dataUrl = await fetchMediaData(entry.mealPhotoId);
-          photo.replaceChildren(createImageElement(dataUrl, `${entry.author}'s meal on ${day.date}`, 'history-image'));
+          photo.replaceChildren(createImageElement(dataUrl, `${entry.author}'s meal on ${day.date}`, 'history-image', {
+            fullImageId: entry.mealPhotoId, targetType: 'checkin', targetId: entry.id, previewId: entry.mealPhotoId
+          }));
           loaded = true;
           button.textContent = 'Hide meal photo';
         } catch (error) {
@@ -535,15 +543,128 @@ function setTab(tab) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function createImageElement(dataUrl, alt, className) {
+function createImageElement(dataUrl, alt, className, viewerOptions) {
   const image = document.createElement('img');
   image.src = dataUrl;
   image.alt = alt;
-  image.className = className;
+  image.className = className || '';
   image.loading = 'lazy';
   image.decoding = 'async';
   image.fetchPriority = 'low';
+  if (viewerOptions) {
+    image.classList.add('zoomable-photo');
+    image.tabIndex = 0;
+    image.setAttribute('role', 'button');
+    image.setAttribute('aria-label', `Open ${alt} in photo viewer`);
+    const open = () => openPhotoViewer({ ...viewerOptions, alt });
+    image.addEventListener('click', open);
+    image.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        open();
+      }
+    });
+  }
   return image;
+}
+
+async function openPhotoViewer(options) {
+  const requestId = ++photoViewerRequestId;
+  const viewer = document.getElementById('photo-viewer');
+  const imageWrap = document.getElementById('photo-viewer-image-wrap');
+  const target = options.targetType && options.targetId
+    ? { targetType: options.targetType, targetId: options.targetId }
+    : null;
+  activePhotoCommentTarget = target;
+  document.getElementById('photo-viewer-caption').textContent = options.alt || '';
+  document.getElementById('photo-viewer-title').textContent = 'A closer look';
+  const zoomButton = document.getElementById('photo-zoom-btn');
+  zoomButton.disabled = true;
+  zoomButton.textContent = '⌕';
+  zoomButton.setAttribute('aria-label', 'Zoom photo');
+  setButtonBusy(document.getElementById('photo-comment-submit'), false);
+  document.getElementById('photo-comment-form').classList.toggle('hidden', !target);
+  document.getElementById('photo-comment-status').textContent = '';
+  showLoading(imageWrap, 'Opening the full-size photo…', false);
+  showLoading(document.getElementById('photo-comment-list'), 'Finding your little notes…', true);
+  viewer.classList.remove('hidden');
+  document.body.classList.add('photo-view-open');
+  document.getElementById('close-photo-viewer').focus();
+
+  if (target) loadViewerComments(requestId, target);
+  else document.getElementById('photo-comment-list').textContent = 'Comments are not available for this photo.';
+  try {
+    const fileId = options.fullImageId || options.previewId;
+    if (!fileId) throw new Error('PHOTO_NOT_FOUND');
+    const dataUrl = await fetchMediaData(fileId);
+    if (requestId !== photoViewerRequestId) return;
+    const fullImage = document.createElement('img');
+    fullImage.id = 'photo-viewer-image';
+    fullImage.className = 'photo-viewer-image';
+    fullImage.src = dataUrl;
+    fullImage.alt = options.alt || 'Scrapbook photo';
+    fullImage.decoding = 'async';
+    fullImage.addEventListener('click', togglePhotoZoom);
+    imageWrap.replaceChildren(fullImage);
+    zoomButton.disabled = false;
+  } catch (error) {
+    if (requestId !== photoViewerRequestId) return;
+    const failure = document.createElement('p');
+    failure.className = 'muted photo-viewer-error';
+    failure.textContent = `Couldn't open photo: ${error.message}`;
+    imageWrap.replaceChildren(failure);
+  }
+}
+
+async function loadViewerComments(requestId, target) {
+  const list = document.getElementById('photo-comment-list');
+  try {
+    const comments = await apiGet('getComments', target);
+    if (requestId !== photoViewerRequestId || activePhotoCommentTarget !== target) return;
+    list.replaceChildren();
+    if (!comments.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted photo-comments-empty';
+      empty.textContent = 'No notes yet. Leave the first little message.';
+      list.append(empty);
+      return;
+    }
+    comments.forEach(comment => {
+      const note = document.createElement('article');
+      note.className = 'photo-comment';
+      const author = document.createElement('strong');
+      author.textContent = comment.author;
+      const text = document.createElement('p');
+      text.textContent = comment.text;
+      note.append(author, text);
+      list.append(note);
+    });
+  } catch (error) {
+    if (requestId !== photoViewerRequestId || activePhotoCommentTarget !== target) return;
+    const failure = document.createElement('p');
+    failure.className = 'muted';
+    failure.textContent = `Couldn't load comments: ${error.message}`;
+    list.replaceChildren(failure);
+  }
+}
+
+function togglePhotoZoom() {
+  const image = document.getElementById('photo-viewer-image');
+  if (!image) return;
+  const zoomed = image.classList.toggle('zoomed');
+  const button = document.getElementById('photo-zoom-btn');
+  button.textContent = zoomed ? '↙' : '⌕';
+  button.setAttribute('aria-label', zoomed ? 'Zoom out' : 'Zoom photo');
+}
+
+function closePhotoViewer() {
+  photoViewerRequestId += 1;
+  activePhotoCommentTarget = null;
+  document.getElementById('photo-viewer').classList.add('hidden');
+  document.getElementById('photo-viewer-image-wrap').replaceChildren();
+  document.getElementById('photo-comment-list').replaceChildren();
+  document.getElementById('photo-comment-form').reset();
+  document.body.classList.remove('photo-view-open');
 }
 
 async function loadFeed(reset) {
@@ -598,6 +719,7 @@ async function loadFeed(reset) {
 function renderPost(post, destination) {
   const card = document.createElement('article');
   card.className = 'feed-card paper-card';
+  card.dataset.postId = post.id;
   const header = document.createElement('div');
   header.className = 'feed-card-head';
   const author = document.createElement('strong');
@@ -610,7 +732,9 @@ function renderPost(post, destination) {
   media.className = 'feed-media';
   media.textContent = '';
   card.append(media);
-  loadMediaWhenVisible(media, post.imageId, `${post.author}'s scrapbook photo`, 'feed-image');
+  loadMediaWhenVisible(media, post.imageId, `${post.author}'s scrapbook photo`, 'feed-image', {
+    fullImageId: post.fullImageId, targetType: 'post', targetId: post.id
+  });
   if (post.caption) {
     const caption = document.createElement('p');
     caption.className = 'feed-caption';
@@ -668,6 +792,23 @@ function renderPost(post, destination) {
     card.append(comments);
   }
   destination.append(card);
+}
+
+function appendPostComment(postId, comment) {
+  document.querySelectorAll('.feed-card').forEach(card => {
+    if (card.dataset.postId !== postId) return;
+    let list = card.querySelector('.comment-list');
+    if (!list) {
+      list = document.createElement('div');
+      list.className = 'comment-list';
+      card.append(list);
+    }
+    const line = document.createElement('p');
+    const author = document.createElement('strong');
+    author.textContent = `${comment.author}: `;
+    line.append(author, document.createTextNode(comment.text));
+    list.append(line);
+  });
 }
 
 function currentProfile() {
@@ -859,7 +1000,9 @@ async function loadInspo(reset = true) {
       figure.className = 'inspo-card';
       const image = document.createElement('div');
       image.className = 'inspo-media';
-      loadMediaWhenVisible(image, pin.imageId, pin.note || `${pin.collection} inspiration`, 'inspo-image');
+      loadMediaWhenVisible(image, pin.imageId, pin.note || `${pin.collection} inspiration`, 'inspo-image', {
+        fullImageId: pin.fullImageId, targetType: 'pin', targetId: pin.id
+      });
       const caption = document.createElement('figcaption');
       if (pin.note) {
         const note = document.createElement('p');
@@ -869,6 +1012,15 @@ async function loadInspo(reset = true) {
       const metadata = document.createElement('small');
       metadata.textContent = `${pin.collection || 'Inspo'}${pin.tags.length ? ` · ${pin.tags.map(tag => `#${tag}`).join(' ')}` : ''}`;
       caption.append(metadata);
+      const notes = document.createElement('button');
+      notes.type = 'button';
+      notes.className = 'reaction-btn inspo-note-button';
+      notes.textContent = '💬 Open notes';
+      notes.addEventListener('click', () => openPhotoViewer({
+        previewId: pin.imageId, fullImageId: pin.fullImageId, alt: pin.note || `${pin.collection} inspiration`,
+        targetType: 'pin', targetId: pin.id
+      }));
+      caption.append(document.createElement('br'), notes);
       if (pin.linkUrl) {
         const link = document.createElement('a');
         link.href = pin.linkUrl;
@@ -1085,6 +1237,7 @@ document.getElementById('publish-post-btn').addEventListener('click', async even
     updateFileName('feed-photo', 'feed-photo-name');
     document.getElementById('feed-caption').value = '';
     status.textContent = 'Moment added to your feed 🍓';
+    document.getElementById('feed-compose-modal').classList.add('hidden');
     await loadFeed(true);
   } catch (error) {
     status.textContent = `Couldn't post: ${error.message}`;
@@ -1097,6 +1250,13 @@ document.getElementById('fit-check-toggle').addEventListener('change', event => 
   document.getElementById('rating-wrap').classList.toggle('hidden', !event.target.checked);
 });
 document.getElementById('feed-more-btn').addEventListener('click', () => loadFeed(false));
+document.getElementById('feed-compose-open').addEventListener('click', () => {
+  document.getElementById('feed-compose-modal').classList.remove('hidden');
+  document.getElementById('feed-caption').focus();
+});
+document.getElementById('close-feed-compose').addEventListener('click', () => {
+  document.getElementById('feed-compose-modal').classList.add('hidden');
+});
 
 document.getElementById('add-tag-btn').addEventListener('click', addCurrentTag);
 document.getElementById('tag-input').addEventListener('keydown', event => {
@@ -1161,6 +1321,35 @@ document.getElementById('new-collection-btn').addEventListener('click', () => {
 });
 document.getElementById('inspo-collection').addEventListener('change', () => loadInspo(true));
 document.getElementById('inspo-more-btn').addEventListener('click', () => loadInspo(false));
+document.getElementById('photo-zoom-btn').addEventListener('click', togglePhotoZoom);
+document.getElementById('close-photo-viewer').addEventListener('click', closePhotoViewer);
+document.getElementById('photo-comment-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const target = activePhotoCommentTarget;
+  if (!target) return;
+  const requestId = photoViewerRequestId;
+  const input = document.getElementById('photo-comment-input');
+  const button = document.getElementById('photo-comment-submit');
+  const status = document.getElementById('photo-comment-status');
+  setButtonBusy(button, true);
+  status.textContent = 'Leaving your note…';
+  try {
+    const text = input.value.trim();
+    await apiPost({
+      action: 'addComment', targetType: target.targetType, targetId: target.targetId,
+      text
+    });
+    if (requestId !== photoViewerRequestId) return;
+    if (target.targetType === 'post') appendPostComment(target.targetId, { author: currentProfile(), text });
+    input.value = '';
+    status.textContent = 'Your note is tucked in 💌';
+    await loadViewerComments(requestId, target);
+  } catch (error) {
+    if (requestId === photoViewerRequestId) status.textContent = `Couldn't add your note: ${error.message}`;
+  } finally {
+    if (requestId === photoViewerRequestId) setButtonBusy(button, false);
+  }
+});
 
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => setTab(button.dataset.tab)));
 document.getElementById('checkin-history-details').addEventListener('toggle', event => {
@@ -1198,8 +1387,15 @@ document.getElementById('logout-btn').addEventListener('click', () => {
 });
 document.getElementById('close-action-btn').addEventListener('click', () => document.getElementById('action-modal').classList.add('hidden'));
 document.querySelectorAll('.modal-backdrop').forEach(modal => modal.addEventListener('click', event => {
-  if (event.target === modal) modal.classList.add('hidden');
+  if (event.target !== modal) return;
+  if (modal.id === 'photo-viewer') closePhotoViewer();
+  else modal.classList.add('hidden');
 }));
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (!document.getElementById('photo-viewer').classList.contains('hidden')) closePhotoViewer();
+  else document.getElementById('feed-compose-modal').classList.add('hidden');
+});
 
 applySavedTheme();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

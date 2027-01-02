@@ -142,20 +142,7 @@
 
       <section id="tab-feed" class="tab-panel hidden" aria-labelledby="nav-feed">
         <article class="paper-card hero-card"><p class="eyebrow">LITTLE MOMENTS, KEPT</p><h2>Our private <em>feed</em></h2><p class="muted">Outfits, snacks, sunshine, anything worth remembering.</p></article>
-        <section class="paper-card section-card">
-          <div class="folder-tab">Add to our scrapbook</div>
-          <span class="field-label">Photo</span>
-          <div class="file-picker">
-            <input id="feed-photo" type="file" accept="image/*" class="sr-only">
-            <label class="file-picker-button" for="feed-photo"><span>📷</span> Choose a photo <span class="file-picker-arrow">→</span></label>
-            <span id="feed-photo-name" class="file-name">No photo chosen</span>
-          </div>
-          <label class="field-label" for="feed-caption">Caption</label><textarea id="feed-caption" maxlength="500" placeholder="A note for this moment…"></textarea>
-          <label class="checkline"><input id="fit-check-toggle" type="checkbox"> OOTD fit check</label>
-          <label id="rating-wrap" class="field-label hidden" for="fit-rating">My rating (1–10)<input id="fit-rating" type="number" min="1" max="10" value="10"></label>
-          <button id="publish-post-btn" class="btn-primary">Pin this moment <span>→</span></button>
-          <p id="feed-compose-status" class="helper-text" role="status"></p>
-        </section>
+        <button id="feed-compose-open" class="btn-primary feed-fab" type="button"><span aria-hidden="true">＋</span> Add memory</button>
         <section class="paper-card section-card">
           <div class="folder-tab">Recent moments</div>
           <div id="feed-list" class="content-grid"></div>
@@ -203,6 +190,48 @@
       <button id="nav-feed" class="nav-item" data-tab="feed"><span>📷</span><span>Our Feed</span></button>
       <button id="nav-inspo" class="nav-item" data-tab="inspo"><span>🧷</span><span>Inspo</span></button>
     </nav>
+  </div>
+
+  <div id="feed-compose-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="feed-compose-title">
+    <section class="modal-sheet paper-card feed-compose-sheet">
+      <div class="section-heading"><h2 id="feed-compose-title">Pin a little <em>moment</em></h2><button id="close-feed-compose" class="icon-btn" aria-label="Close">×</button></div>
+      <div class="folder-tab">Add to our scrapbook</div>
+      <span class="field-label">Photo</span>
+      <div class="file-picker">
+        <input id="feed-photo" type="file" accept="image/*" class="sr-only">
+        <label class="file-picker-button" for="feed-photo"><span>📷</span> Choose a photo <span class="file-picker-arrow">→</span></label>
+        <span id="feed-photo-name" class="file-name">No photo chosen</span>
+      </div>
+      <label class="field-label" for="feed-caption">Caption</label><textarea id="feed-caption" maxlength="500" placeholder="A note for this moment…"></textarea>
+      <label class="checkline"><input id="fit-check-toggle" type="checkbox"> OOTD fit check</label>
+      <label id="rating-wrap" class="field-label hidden" for="fit-rating">My rating (1–10)<input id="fit-rating" type="number" min="1" max="10" value="10"></label>
+      <button id="publish-post-btn" class="btn-primary">Pin this moment <span>→</span></button>
+      <p id="feed-compose-status" class="helper-text" role="status"></p>
+    </section>
+  </div>
+
+  <div id="photo-viewer" class="modal-backdrop photo-viewer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="photo-viewer-title">
+    <section class="photo-viewer-sheet paper-card">
+      <header class="photo-viewer-header">
+        <h2 id="photo-viewer-title">A closer look</h2>
+        <div class="photo-viewer-actions">
+          <button id="photo-zoom-btn" class="icon-btn" type="button" aria-label="Zoom photo">⌕</button>
+          <button id="close-photo-viewer" class="icon-btn" type="button" aria-label="Close photo">×</button>
+        </div>
+      </header>
+      <div id="photo-viewer-image-wrap" class="photo-viewer-image-wrap"></div>
+      <p id="photo-viewer-caption" class="photo-viewer-caption"></p>
+      <section class="photo-comments">
+        <h3>Little notes</h3>
+        <div id="photo-comment-list" class="photo-comment-list"></div>
+        <form id="photo-comment-form" class="photo-comment-form">
+          <label class="sr-only" for="photo-comment-input">Write a comment about this photo</label>
+          <textarea id="photo-comment-input" maxlength="500" required placeholder="Leave a little note…"></textarea>
+          <button id="photo-comment-submit" class="btn-primary" type="submit">Send a note <span>→</span></button>
+          <p id="photo-comment-status" class="helper-text" role="status"></p>
+        </form>
+      </section>
+    </section>
   </div>
 
   <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
