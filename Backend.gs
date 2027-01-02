@@ -291,12 +291,18 @@ function savePost_(p, identity) {
   if (!fullId) throw new Error('IMAGE_REQUIRED');
   const thumbId = p.thumbBase64 ? savePrivateImage_(p.thumbBase64, 'Feed Posts', localDate, 'thumb-' + Utilities.getUuid() + '.jpg') : fullId;
   const fitCheck = p.isFitCheck === true;
+  const postId = Utilities.getUuid();
+  const caption = cleanText_(p.caption, 500);
+  const rating = fitCheck ? finiteNumber_(p.rating, 1, 10) : '';
   appendRecord_('Feed_Posts', {
-    Post_ID: Utilities.getUuid(), Timestamp_UTC: timestamp.toISOString(), Author: identity.profile,
-    Full_Image_ID: fullId, Thumb_ID: thumbId, Caption: cleanText_(p.caption, 500),
-    Is_FitCheck: fitCheck, Rating: fitCheck ? finiteNumber_(p.rating, 1, 10) : '', Is_Deleted: false
+    Post_ID: postId, Timestamp_UTC: timestamp.toISOString(), Author: identity.profile,
+    Full_Image_ID: fullId, Thumb_ID: thumbId, Caption: caption,
+    Is_FitCheck: fitCheck, Rating: rating, Is_Deleted: false
   });
-  return { saved: true };
+  return { saved: true, post: {
+    id: postId, timestamp: timestamp.toISOString(), author: identity.profile, imageId: thumbId,
+    fullImageId: fullId, caption: caption, fitCheck: fitCheck, rating: rating, reactions: [], comments: []
+  } };
 }
 
 function getFeed_(params) {

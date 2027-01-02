@@ -235,6 +235,7 @@ body.photo-view-open { overflow: hidden; }
 .feed-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .reaction-btn { padding: 5px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--paper); cursor: pointer; font-size: .8rem; }
 .reaction-btn.active { border-color: var(--accent); background: var(--accent-soft); }
+.reaction-btn.is-loading::after, .comment-form button.is-loading::after { display: inline-block; width: 13px; height: 13px; margin-left: 4px; border: 2px solid color-mix(in srgb,var(--accent) 28%,transparent); border-top-color: var(--accent); border-radius: 50%; content: ""; animation: berry-spin .75s linear infinite; vertical-align: middle; }
 .comment-list { padding: 8px 2px 0; color: var(--muted); font-size: .8rem; }
 .comment-list p { margin: 5px 0; }
 .comment-form { display: flex; gap: 6px; margin-top: 8px; }

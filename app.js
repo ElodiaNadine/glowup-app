@@ -720,6 +720,7 @@ function renderPost(post, destination) {
   const card = document.createElement('article');
   card.className = 'feed-card paper-card';
   card.dataset.postId = post.id;
+  card.postData = post;
   const header = document.createElement('div');
   header.className = 'feed-card-head';
   const author = document.createElement('strong');
@@ -746,12 +747,10 @@ function renderPost(post, destination) {
   ['❤️', '✨', '😍', '👏'].forEach(emoji => {
     const button = document.createElement('button');
     button.type = 'button';
+    button.dataset.reactionEmoji = emoji;
     button.className = `reaction-btn${post.reactions.some(reaction => reaction.emoji === emoji && reaction.author === currentProfile()) ? ' active' : ''}`;
     button.textContent = `${emoji} ${post.reactions.filter(reaction => reaction.emoji === emoji).length || ''}`;
-    button.addEventListener('click', async () => {
-      try { await apiPost({ action: 'addReaction', postId: post.id, emoji }); await loadFeed(true); }
-      catch (error) { showActionMessage(error.message); }
-    });
+    button.addEventListener('click', () => savePostReaction(post.id, emoji, button));
     actions.append(button);
   });
   const customReaction = document.createElement('button');
@@ -773,8 +772,15 @@ function renderPost(post, destination) {
     deleteButton.textContent = '🗑 Delete my post';
     deleteButton.addEventListener('click', async () => {
       if (!window.confirm('Delete this post from your feed?')) return;
-      try { await apiPost({ action: 'deletePost', postId: post.id }); await loadFeed(true); }
+      setButtonBusy(deleteButton, true);
+      try {
+        await apiPost({ action: 'deletePost', postId: post.id });
+        document.querySelectorAll('.feed-card').forEach(item => {
+          if (item.dataset.postId === post.id) item.remove();
+        });
+      }
       catch (error) { showActionMessage(error.message); }
+      finally { setButtonBusy(deleteButton, false); }
     });
     actions.append(deleteButton);
   }
@@ -792,11 +798,65 @@ function renderPost(post, destination) {
     card.append(comments);
   }
   destination.append(card);
+  return card;
+}
+
+async function savePostReaction(postId, emoji, button) {
+  setButtonBusy(button, true);
+  try {
+    await apiPost({ action: 'addReaction', postId, emoji });
+    updatePostReaction(postId, emoji);
+  } catch (error) {
+    showActionMessage(error.message);
+  } finally {
+    setButtonBusy(button, false);
+  }
+}
+
+function updatePostReaction(postId, emoji) {
+  document.querySelectorAll('.feed-card').forEach(card => {
+    if (card.dataset.postId !== postId || !card.postData) return;
+    const reactions = card.postData.reactions;
+    const existing = reactions.find(reaction => reaction.author === currentProfile());
+    if (existing) existing.emoji = emoji;
+    else reactions.push({ author: currentProfile(), emoji });
+    card.querySelectorAll('[data-reaction-emoji]').forEach(button => {
+      const value = button.dataset.reactionEmoji;
+      const count = reactions.filter(reaction => reaction.emoji === value).length;
+      button.textContent = `${value} ${count || ''}`;
+      button.classList.toggle('active', reactions.some(reaction => reaction.emoji === value && reaction.author === currentProfile()));
+    });
+  });
+}
+
+function prependNewPost(post) {
+  const recent = document.getElementById('feed-list');
+  if (currentFeedPage === 0) {
+    loadFeed(true);
+    return;
+  }
+  feedRequestId += 1;
+  feedBusy = false;
+  setButtonBusy(document.getElementById('feed-more-btn'), false);
+  document.getElementById('feed-status').textContent = '';
+  renderPost(post, recent);
+  const cards = recent.querySelectorAll('.feed-card');
+  recent.prepend(cards[cards.length - 1]);
+  if (cards.length > 10) {
+    recent.querySelector('.feed-card:last-of-type')?.remove();
+    currentFeedPage = 1;
+    feedHasMore = true;
+    document.getElementById('feed-more-btn').classList.remove('hidden');
+    document.getElementById('feed-archive-list').replaceChildren();
+    document.getElementById('feed-archive-status').textContent = '';
+    if (document.getElementById('feed-archive-details').open) loadFeed(false);
+  }
 }
 
 function appendPostComment(postId, comment) {
   document.querySelectorAll('.feed-card').forEach(card => {
     if (card.dataset.postId !== postId) return;
+    if (card.postData) card.postData.comments.push(comment);
     let list = card.querySelector('.comment-list');
     if (!list) {
       list = document.createElement('div');
@@ -843,10 +903,11 @@ function openCommentForm(postId) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     setButtonBusy(submit, true);
+    const text = input.value.trim();
     try {
-      await apiPost({ action: 'addComment', targetType: 'post', targetId: postId, text: input.value });
+      await apiPost({ action: 'addComment', targetType: 'post', targetId: postId, text });
+      appendPostComment(postId, { author: currentProfile(), text });
       document.getElementById('action-modal').classList.add('hidden');
-      await loadFeed(true);
     } catch (error) {
       setButtonBusy(submit, false);
       showActionMessage(error.message);
@@ -870,10 +931,11 @@ function openEmojiReaction(postId) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     setButtonBusy(button, true);
+    const emoji = input.value.trim();
     try {
-      await apiPost({ action: 'addReaction', postId, emoji: input.value.trim() });
+      await apiPost({ action: 'addReaction', postId, emoji });
+      updatePostReaction(postId, emoji);
       document.getElementById('action-modal').classList.add('hidden');
-      await loadFeed(true);
     } catch (error) {
       setButtonBusy(button, false);
       showActionMessage(error.message);
@@ -1227,7 +1289,7 @@ document.getElementById('publish-post-btn').addEventListener('click', async even
   status.textContent = 'Compressing and saving your photo…';
   try {
     const images = await compressVariants(file);
-    await apiPost({
+    const result = await apiPost({
       action: 'savePost', imageBase64: images.full.base64, thumbBase64: images.thumb.base64,
       caption: document.getElementById('feed-caption').value.trim(),
       isFitCheck: document.getElementById('fit-check-toggle').checked,
@@ -1238,7 +1300,8 @@ document.getElementById('publish-post-btn').addEventListener('click', async even
     document.getElementById('feed-caption').value = '';
     status.textContent = 'Moment added to your feed 🍓';
     document.getElementById('feed-compose-modal').classList.add('hidden');
-    await loadFeed(true);
+    if (result.post) prependNewPost(result.post);
+    else await loadFeed(true);
   } catch (error) {
     status.textContent = `Couldn't post: ${error.message}`;
   } finally {
